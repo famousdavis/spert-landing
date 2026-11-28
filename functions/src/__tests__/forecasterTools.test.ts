@@ -238,6 +238,20 @@ describe("the two ungated explainers", () => {
     expect(String(body.explanation)).toContain("NOT three-point PERT");
   });
 
+  test("modes: History can be chosen from two included sprints, and starts on its own from five (MCP 1.19.3)", async () => {
+    // Until 1.19.3 this said History "needs at least five included sprints",
+    // so an assistant could tell a user with three sprints that History wasn't
+    // available. Forecaster's own constants: MIN_SPRINTS_TO_CHOOSE_HISTORY = 2
+    // (with a non-zero standard deviation), MIN_SPRINTS_FOR_HISTORY = 5 for the
+    // automatic start. Bootstrap's "at least five" is a different rule, and true.
+    const {tools} = registerAgainst(undefined);
+    const body = await call(tools, "forecaster_explain_method", {topic: "modes"});
+    const text = String(body.explanation);
+    expect(text).toContain("A project starts in History mode once it has five included sprints");
+    expect(text).toContain("the user can choose it from two, provided their velocities are not all the same");
+    expect(text).not.toContain("needs at least five included sprints");
+  });
+
   test("every topic in the enum resolves to real text", async () => {
     const {tools} = registerAgainst(undefined);
     const topics = [

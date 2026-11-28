@@ -231,4 +231,17 @@ describe('Connect AI setup page', () => {
       'scheduler',
     ]);
   });
+
+  /**
+   * G17 (2.15.6). The "Then, in the app" steps fit all three apps. Story Map's and Scheduler's prompt button is
+   * "Copy Prompt" (their ConnectPanel / ConnectAiPanel); Forecaster's is "Copy prompt for your AI" (its
+   * ConnectAiPanel), and its consent dialog offers Read Mode only (ConnectAiConsentModal). Until 2.15.6 the steps
+   * named only "Copy Prompt" and said nothing of Forecaster's one choice. If an app renames its button, this
+   * literal and the page change together, on purpose.
+   */
+  it('G17: names every app\'s prompt button, and Forecaster\'s one choice', () => {
+    expect(pageSource).toContain('Click <Ui>Copy Prompt</Ui>');
+    expect(pageSource).toContain('<Ui>Copy prompt for your AI</Ui>');
+    expect(pageSource).toMatch(/Read\s+Mode is the only choice: the assistant can read the open project but never change it\./);
+  });
 });

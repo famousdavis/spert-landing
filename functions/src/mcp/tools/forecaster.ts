@@ -63,7 +63,9 @@ const METHOD_TOPICS = {
     "is looking at.",
   "modes":
     "History mode derives the velocity mean and standard deviation from the " +
-    "team's recorded sprints, and needs at least five included sprints. " +
+    "team's recorded sprints. A project starts in History mode once it has " +
+    "five included sprints, and the user can choose it from two, provided " +
+    "their velocities are not all the same. " +
     "Subjective mode is the cold-start path: the user gives a velocity " +
     "estimate and picks how variable their delivery feels, which the app " +
     "turns into a coefficient of variation. The mode is auto-detected from " +
