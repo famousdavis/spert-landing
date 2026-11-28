@@ -493,10 +493,11 @@ export default function ConnectAiPage() {
               Open your project and click <Ui>Connect AI</Ui>.
             </li>
             <li>
-              Choose what the assistant may do, and click <Ui>Connect</Ui>.
+              Choose what the assistant may do, and click <Ui>Connect</Ui>. In {formatName('SPERT® Forecaster')}, Read
+              Mode is the only choice: the assistant can read the open project but never change it.
             </li>
             <li>
-              Click <Ui>Copy Prompt</Ui>.
+              Click <Ui>Copy Prompt</Ui> (in {formatName('SPERT® Forecaster')}, <Ui>Copy prompt for your AI</Ui>).
             </li>
             <li>
               Paste it into your assistant and send it. In ChatGPT and Gemini, type <Code>@</Code> and pick <Name />{' '}

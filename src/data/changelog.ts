@@ -13,6 +13,25 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.6',
+    date: 'November 28, 2026',
+    sections: [
+      {
+        heading: 'Connect AI',
+        items: [
+          'The Connect AI setup page’s steps now fit SPERT® Forecaster: they name its Copy prompt for your AI button, and say that Read Mode is its only choice.',
+          'The AI service now tells your assistant that SPERT® Forecaster’s History mode can be chosen from two included sprints, and starts on its own from five. The AI service now reports its version as 1.19.3.',
+        ],
+      },
+      {
+        heading: 'Infrastructure',
+        items: [
+          'The repository now records the four Firestore time-to-live policies that delete Connect AI data when it expires, exactly as production has them, with a test that keeps them there.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.5',
     date: 'November 28, 2026',
     sections: [
