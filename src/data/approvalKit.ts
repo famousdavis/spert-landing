@@ -20,8 +20,8 @@ export interface KitDocument {
   description: string;
   /** Who the document is for (the kit build's metadata, as the Guide lists it). */
   audience: string;
-  /** "template" when the file name contains "Template" (README.txt); "example" for the invented example. */
-  use: 'template' | 'forward' | 'read' | 'example';
+  /** "template" when the file name contains "Template" (README.txt). */
+  use: 'template' | 'forward' | 'read';
   pages: number;
 }
 
@@ -36,13 +36,13 @@ export interface ApprovalKit {
 }
 
 export const APPROVAL_KIT: ApprovalKit = {
-  version: '2.1.0',
+  version: '2.2.0',
   reviewed: '2026-11-29',
-  earlier: ['1.0.0', '2.0.0', '2.0.1', '2.0.2'],
+  earlier: ['1.0.0', '2.0.0', '2.0.1', '2.0.2', '2.1.0'],
   zip: {
-    file: 'SPERT-Suite-Approval-Kit-v2.1.0.zip',
-    bytes: 10088907,
-    sha256: 'ad7b4614e723c3cacded46efd4b4a59f16b607f4e208d0eb7be9d2ac6c90f752',
+    file: 'SPERT-Suite-Approval-Kit-v2.2.0.zip',
+    bytes: 9760199,
+    sha256: 'e668c78008b33d27af3c8e2ab18bab2447d00d8a54ef85b06af9f9e0caa3e38e',
   },
   /** In the order of the README's CONTENTS. */
   documents: [
@@ -144,15 +144,6 @@ export const APPROVAL_KIT: ApprovalKit = {
       audience: 'Enterprise architecture, information security, and the project manager',
       use: 'forward',
       pages: 6,
-    },
-    {
-      file: 'SPERT-Approval-Kit_Example-Completed-Request',
-      name: 'Example Completed Request',
-      description:
-        'A fictional, filled-in request showing a completed decision record by app and feature, conditions, success measures, gap decisions and exit plan',
-      audience: 'You, the project manager',
-      use: 'example',
-      pages: 3,
     },
     {
       file: 'SPERT-Approval-Kit_Evidence-Register',

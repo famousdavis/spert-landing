@@ -17,7 +17,6 @@ const USE_LABEL: Record<KitDocument['use'], string> = {
   template: 'Yes: a template to fill in, then save as PDF',
   forward: 'No: no placeholders, forward the PDF as it is',
   read: 'No. Start here: your plan to get approval',
-  example: 'No: an invented example of a finished request',
 };
 
 const ZIP_MEGABYTES = (APPROVAL_KIT.zip.bytes / 1_000_000).toFixed(1);
