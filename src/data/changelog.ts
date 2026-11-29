@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.8',
+    date: 'November 29, 2026',
+    sections: [
+      {
+        heading: 'Approval Kit',
+        items: [
+          'The Approval Kit is now version 2.2.0: the Example Completed Request is no longer part of it. The other twelve documents are unchanged apart from their references to it.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.7',
     date: 'November 29, 2026',
     sections: [
