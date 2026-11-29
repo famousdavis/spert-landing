@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.10',
+    date: 'November 29, 2026',
+    sections: [
+      {
+        heading: 'Approval Kit',
+        items: [
+          'The Approval Kit is now version 2.3.1: it describes SPERT® Scheduler 0.91.0, which ends the earlier project’s Connect AI session when Connect AI starts in another project.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.9',
     date: 'November 29, 2026',
     sections: [

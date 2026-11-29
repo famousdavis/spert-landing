@@ -36,13 +36,13 @@ export interface ApprovalKit {
 }
 
 export const APPROVAL_KIT: ApprovalKit = {
-  version: '2.3.0',
+  version: '2.3.1',
   reviewed: '2026-11-29',
-  earlier: ['1.0.0', '2.0.0', '2.0.1', '2.0.2', '2.1.0', '2.2.0'],
+  earlier: ['1.0.0', '2.0.0', '2.0.1', '2.0.2', '2.1.0', '2.2.0', '2.3.0'],
   zip: {
-    file: 'SPERT-Suite-Approval-Kit-v2.3.0.zip',
-    bytes: 9388203,
-    sha256: '82ea9de9e9d0e2e8edcf23e44bccefde9178f11bfe854e2b733e2c8f7a5af087',
+    file: 'SPERT-Suite-Approval-Kit-v2.3.1.zip',
+    bytes: 9388664,
+    sha256: '917748b4156abd64f249f21115edd69204c5fd1d54752c379eba7c29b9b0d5cc',
   },
   /** In the order of the README's CONTENTS. */
   documents: [
