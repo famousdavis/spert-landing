@@ -471,13 +471,17 @@ export default function ConnectAiPage() {
             <li>It never asks who you are. There is no sign-in, account or password.</li>
             <li>
               It reaches a project only after you click Connect AI in that project, choose what the assistant may
-              do, and paste the pairing code into your assistant. A code works once, and expires after 15 minutes
-              if unused.
+              do, and paste the pairing code into your assistant. A code stops working 60 seconds after it is
+              first used, and expires after 15 minutes if unused.
             </li>
-            <li>It works only with the project you have open, and only in the ways you allowed.</li>
             <li>
-              You can end it at any time with Disconnect in the app. Signing out ends it too. Otherwise it ends by
-              itself 7 days after it was last used.
+              It works only with the project you connected it from, and only in the ways you allowed. In{' '}
+              {formatName('SPERT® Forecaster')} it follows the project you are viewing.
+            </li>
+            <li>
+              You can end it at any time with Disconnect in the app. Signing out ends it too: if the app can&rsquo;t
+              reach the service at that moment, it tells you and keeps trying. Otherwise it ends by itself 7 days
+              after it was last used.
             </li>
           </ul>
           <p className={`mt-2 ${TEXT_CLASS}`}>
