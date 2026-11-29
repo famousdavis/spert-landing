@@ -54,7 +54,7 @@ export default function ApprovalKitPage() {
           </li>
           <li>
             <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Reviewers:</strong>{' '}
-            start with the two-page Reviewer Summary, which points to the rest.
+            start with the short Reviewer Summary, which points to the rest.
           </li>
         </ul>
         <p className={`mt-3 ${TEXT_CLASS}`}>
