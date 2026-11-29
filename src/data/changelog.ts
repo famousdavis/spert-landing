@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.7',
+    date: 'November 29, 2026',
+    sections: [
+      {
+        heading: 'Approval Kit',
+        items: [
+          'The Approval Kit is now version 2.1.0: its facts are re-checked against the current apps and AI service, it corrects what blocking the AI service’s address does, and it adds the AI service’s browser page, the Firestore expiry policies and SPERT® CFD’s per-person tile colours.',
+        ],
+      },
+      {
+        heading: 'Connect AI',
+        items: [
+          'The Connect AI setup page says more exactly how long a pairing code works, which project an assistant reaches, and what happens at sign-out.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.6',
     date: 'November 28, 2026',
     sections: [
