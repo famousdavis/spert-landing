@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.9',
+    date: 'November 29, 2026',
+    sections: [
+      {
+        heading: 'Approval Kit',
+        items: [
+          'The Approval Kit is now version 2.3.0. It adds the Terms’ rule that outputs are estimates only, corrects what removing an AI connector does and what undo covers, gives each risk in the Information Security Profile its own review date, and lists Microsoft as a sign-in provider.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.8',
     date: 'November 29, 2026',
     sections: [
