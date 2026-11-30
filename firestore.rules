@@ -1130,6 +1130,15 @@ service cloud.firestore {
     //   - A sessionId-holder can tamper consentRead / openProductId /
     //     heartbeat fields — accepted under the capability-token model.
     //   - list is disabled everywhere to prevent enumeration of tokens.
+    //   - AI-4 (landing 2.15.11): a session has a HARD LIFETIME of 30 days
+    //     from createdAt, however much it is used. createdAt must be the
+    //     server's time on create, no browser update is accepted once the 30
+    //     days are up, and expiresAt can never be put more than 8 days ahead
+    //     (the apps write 7), so a sessionId-holder cannot outlive the TTL.
+    //     The 30 is also SESSION_MAX_AGE_DAYS in functions/src/mcp/session.ts
+    //     (the MCP server refuses an older session; the hourly
+    //     expireAiSessions sweep deletes it), and the guard
+    //     src/guards/ai-session-lifetime.test.ts holds the two equal.
     match /anonymous_sessions/{sessionId} {
       // Create: the 9 required browser-owned fields, plus an OPTIONAL appId
       // (hasOnly-allowed, not hasAll-required, for the rollout window — old
@@ -1156,7 +1165,13 @@ service cloud.firestore {
         // deployed BEFORE this relaxation reaches production.
         && request.resource.data.consentWrite is bool
         && request.resource.data.consentRead is bool
-        && request.resource.data.lastSeq == 0;
+        && request.resource.data.lastSeq == 0
+        // AI-4: the lifetime is counted from createdAt, so it must be the
+        // server's clock (serverTimestamp(), which all three apps send), not
+        // a value the browser chose.
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
       allow get: if true;
       allow list: if false;
       // Browser may update only heartbeat fields, openProductId, and
@@ -1170,7 +1185,15 @@ service cloud.firestore {
           !request.resource.data.diff(resource.data).affectedKeys()
             .hasAny(['consentRead'])
           || request.resource.data.consentRead is bool
-        );
+        )
+        // AI-4: nothing after the hard lifetime. A refused resume or
+        // heartbeat is how Story Map and Scheduler learn to start afresh.
+        // A createdAt that is not a timestamp errors here, and so denies.
+        && request.time < resource.data.createdAt + duration.value(30, 'd')
+        // Checked on the whole document, so it holds whether or not this
+        // write moves expiresAt (the apps' heartbeats send now + 7 days).
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
       allow delete: if false; // teardownAiSession callable uses Admin SDK
       match /ops/{opId} {
         allow get, list: if true;

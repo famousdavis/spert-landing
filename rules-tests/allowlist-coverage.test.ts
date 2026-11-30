@@ -121,6 +121,7 @@ import {
   increment,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   type DocumentReference,
   type Firestore,
@@ -176,7 +177,38 @@ const TYPED_VALUES: Record<string, { target: unknown; seed: unknown }> = {
  * differs, so seeding and writing an identical map would drop `members` out of
  * the affected set and quietly make the case vacuous.
  */
-function targetValue(field: string, uid: string): unknown {
+/**
+ * AI-4 (2.15.11): the two `anonymous_sessions` sites constrain the VALUES of
+ * `createdAt` and `expiresAt`, and only there - in the project collections
+ * these names are untyped strings, and stay so. On create, `createdAt` must be
+ * `request.time`, which only `serverTimestamp()` produces (what all three apps
+ * send); `expiresAt` must be a timestamp no more than 8 days ahead. On update,
+ * the seeded session must be under 30 days old, or every update is refused
+ * and the maximal case goes red for the wrong reason.
+ *
+ * Fixed once at load, so the value written and the value `expectPersisted`
+ * compares are the same object. `seed` and `target` differ, so an update
+ * that moves `expiresAt` still registers in `affectedKeys()`.
+ */
+const HOUR_MS = 60 * 60 * 1000;
+const ANON_VALUES: Record<string, { target: unknown; seed: unknown; written?: unknown }> = {
+  createdAt: {
+    target: serverTimestamp(),
+    seed: Timestamp.fromMillis(Date.now() - 24 * HOUR_MS),
+    written: expect.any(Timestamp),
+  },
+  expiresAt: {
+    target: Timestamp.fromMillis(Date.now() + 7 * 24 * HOUR_MS),
+    seed: Timestamp.fromMillis(Date.now() + 6 * 24 * HOUR_MS),
+  },
+};
+
+const anon = (c: AllowlistContract | undefined, field: string) =>
+  c?.shape === 'anonymous' ? ANON_VALUES[field] : undefined;
+
+function targetValue(field: string, uid: string, c?: AllowlistContract): unknown {
+  const a = anon(c, field);
+  if (a) return a.target;
   if (field === 'owner') return uid;
   if (field === 'members') return { [uid]: 'owner', [EXTRA]: 'viewer' };
   return TYPED_VALUES[field]?.target ?? `value-${field}`;
@@ -200,11 +232,13 @@ function seedValue(field: string, uid: string, c?: AllowlistContract): unknown {
   // seed and target, so the escalation guard is still genuinely exercised.
   if (field === 'owner') return c?.ownerOrthogonal ? uid : 'uid_previous_owner';
   if (field === 'members') return { [uid]: 'owner', [BOB]: 'editor' };
+  const a = anon(c, field);
+  if (a) return a.seed;
   return TYPED_VALUES[field]?.seed ?? `seed-${field}`;
 }
 
-function buildDoc(fields: string[], uid: string): Doc {
-  return Object.fromEntries(fields.map((f) => [f, targetValue(f, uid)]));
+function buildDoc(fields: string[], uid: string, c?: AllowlistContract): Doc {
+  return Object.fromEntries(fields.map((f) => [f, targetValue(f, uid, c)]));
 }
 
 function buildSeed(fields: string[], uid: string, c?: AllowlistContract): Doc {
@@ -274,8 +308,13 @@ async function seedFor(c: AllowlistContract): Promise<void> {
     }
 
     // The pre-image for update cases: every allowlisted field present, each
-    // holding a value the cases will change.
-    await setDoc(refFor(admin, c, docIdFor(c, EXISTING)), buildSeed(c.allowlist, ALICE, c));
+    // holding a value the cases will change. A session also needs the
+    // `createdAt` its update rule reads (AI-4), which is not in the update
+    // allowlist because the browser never changes it; a real session always
+    // has one, since the create rule's hasAll() requires it.
+    const seed = buildSeed(c.allowlist, ALICE, c);
+    if (c.shape === 'anonymous') seed.createdAt = seedValue('createdAt', ALICE, c);
+    await setDoc(refFor(admin, c, docIdFor(c, EXISTING)), seed);
   });
 }
 
@@ -320,7 +359,7 @@ function write(
   extra: Doc = {},
 ): Promise<void> {
   const client = db(uid);
-  const payload = { ...buildDoc(fields, uid ?? ALICE), ...extra };
+  const payload = { ...buildDoc(fields, uid ?? ALICE, c), ...extra };
   if ('members' in payload) payload.members = writtenValue(c, op, 'members', uid ?? ALICE);
   if (op === 'update') {
     return updateDoc(refFor(client, c, docIdFor(c, EXISTING)), payload);
@@ -350,7 +389,9 @@ function writtenValue(
   if (field === 'members' && op === 'create' && SELF_ONLY_MEMBERS_ON_CREATE.has(c.collection)) {
     return { [uid]: 'owner' };
   }
-  return targetValue(field, uid);
+  const a = anon(c, field);
+  if (a) return a.written ?? a.target;
+  return targetValue(field, uid, c);
 }
 
 /** Ops that write a whole document (`create`, and `write` which subsumes it). */

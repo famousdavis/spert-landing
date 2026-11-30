@@ -152,6 +152,8 @@ beforeEach(() => {
     consentWrite: true,
     lastSeq: 1,
     browserConnectedAt: Timestamp.now(),
+    // AI-4: an hour-old createdAt; without one getSession fails closed.
+    createdAt: Timestamp.fromMillis(Date.now() - 60 * 60 * 1000),
     // expiresAt omitted → getSession treats the session as live.
   };
   mockState.snapshot = {product: {id: "p1", themes: []}};

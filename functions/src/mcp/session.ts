@@ -8,6 +8,49 @@ import type {DocumentData, Firestore} from "firebase-admin/firestore";
 const SESSION_COLLECTION = "anonymous_sessions";
 
 /**
+ * AI-4: the hard limit on a Connect AI session's life, counted from its
+ * `createdAt`. Every AI request moves `expiresAt` seven days on (see
+ * touchSession), so without this a session an AI keeps using never ends.
+ *
+ * firestore.rules carries the same number (it refuses a browser update to
+ * an older session), and src/guards/ai-session-lifetime.test.ts holds the
+ * two equal. The hourly expireAiSessions sweep imports this constant and
+ * deletes an older session.
+ */
+export const SESSION_MAX_AGE_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The moment a session reaches its hard limit, or null when its `createdAt`
+ * is missing or not a Timestamp (callers treat that as already over it).
+ *
+ * @param {DocumentData} data Session document data.
+ * @return {Date | null} createdAt + SESSION_MAX_AGE_DAYS, or null.
+ */
+export function sessionHardLimit(data: DocumentData): Date | null {
+  const created = data.createdAt?.toDate?.();
+  if (!(created instanceof Date) || isNaN(created.getTime())) return null;
+  return new Date(created.getTime() + SESSION_MAX_AGE_DAYS * DAY_MS);
+}
+
+/**
+ * Whether a session may still be used: not past its `expiresAt` (a missing
+ * one counts as live, as before) and not past its hard limit (a missing or
+ * malformed `createdAt` counts as past it: fail closed).
+ *
+ * @param {DocumentData} data Session document data.
+ * @param {Date} now The time to judge by.
+ * @return {boolean} True if the session is live.
+ */
+export function isSessionLive(data: DocumentData, now: Date): boolean {
+  const exp = data.expiresAt?.toDate?.();
+  if (exp && exp < now) return false;
+  const limit = sessionHardLimit(data);
+  return !!limit && now < limit;
+}
+
+/**
  * Compute a fresh 7-day expiry timestamp from now.
  *
  * @return {Date} A Date 7 days in the future.
@@ -20,12 +63,13 @@ function newExpiry(): Date {
 
 /**
  * Load a session document, treating logically-expired sessions as absent
- * (TTL deletion can lag up to 72h behind expiresAt).
+ * (TTL deletion can lag up to 72h behind expiresAt, and the hard-limit sweep
+ * runs hourly).
  *
  * @param {Firestore} db Admin Firestore instance.
  * @param {string} sessionId Session document id.
- * @return {Promise<DocumentData | null>} Session data, or null if missing
- *   or past its expiresAt.
+ * @return {Promise<DocumentData | null>} Session data, or null if missing,
+ *   past its expiresAt, or past its hard limit (see isSessionLive).
  */
 export async function getSession(
   db: Firestore,
@@ -35,8 +79,7 @@ export async function getSession(
   if (!snap.exists) return null;
   const data = snap.data();
   if (!data) return null;
-  const exp = data.expiresAt?.toDate?.();
-  if (exp && exp < new Date()) return null;
+  if (!isSessionLive(data, new Date())) return null;
   return data;
 }
 
@@ -113,6 +156,11 @@ export async function writeOpBatch(
     const sessionDoc = await tx.get(sessionRef);
     if (!sessionDoc.exists) throw new Error("session_not_found");
     const data = sessionDoc.data();
+    // The tools call getSession first, but this re-read is the one the write
+    // commits against: a session that passed its limit in between ends here.
+    if (!data || !isSessionLive(data, new Date())) {
+      throw new Error("session_not_found");
+    }
     assertWriteAllowed(data);
     const currentSeq: number = (data?.lastSeq as number) ?? 0;
     tx.update(sessionRef, {

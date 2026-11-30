@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.11',
+    date: 'November 29, 2026',
+    sections: [
+      {
+        heading: 'Connect AI',
+        items: [
+          'A Connect AI session now ends 30 days after it started, however often your AI assistant uses it. Until now, each request from your assistant kept the session going for another seven days, so a session in regular use never ended. When a session ends, choose Connect AI again in the app and give your assistant the new pairing code. The AI service now reports its version as 1.19.4.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.10',
     date: 'November 29, 2026',
     sections: [

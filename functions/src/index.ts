@@ -29,3 +29,4 @@ export {updateInvite} from "./updateInvite";
 export {mcpSpertSuite} from "./mcp/index";
 export {generatePairingCode} from "./mcp/pairing";
 export {teardownAiSession} from "./mcp/teardown";
+export {expireAiSessions} from "./mcp/expireAiSessions";

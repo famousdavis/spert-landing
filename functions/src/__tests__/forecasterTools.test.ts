@@ -41,6 +41,11 @@ interface FakeDocRef {
 
 const SID = "00000000-0000-4000-8000-000000000000";
 
+// AI-4 (MCP 1.19.4): getSession and writeOpBatch refuse a session whose
+// createdAt is missing or more than 30 days old, so every live fixture
+// carries one, an hour old, as a real session document does.
+const CREATED_AT = {toDate: (): Date => new Date(Date.now() - 60 * 60 * 1000)};
+
 /**
  * Build a Firestore double serving a session document and a snapshot
  * document. expiresAt is omitted so getSession reads the session as live.
@@ -55,7 +60,7 @@ function fakeDb(
   let opWrites = 0;
   const sessionSnap: FakeSnap = {
     exists: sessionData !== undefined,
-    data: () => sessionData,
+    data: () => sessionData && {createdAt: CREATED_AT, ...sessionData},
   };
   const snapshotSnap: FakeSnap = {
     exists: snapshotData !== undefined,
