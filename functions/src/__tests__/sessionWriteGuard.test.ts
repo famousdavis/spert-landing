@@ -27,6 +27,11 @@ interface FakeDocRef {
   collection: (name: string) => FakeColRef;
 }
 
+// AI-4 (MCP 1.19.4): getSession and writeOpBatch refuse a session whose
+// createdAt is missing or more than 30 days old, so every live fixture
+// carries one, an hour old, as a real session document does.
+const CREATED_AT = {toDate: (): Date => new Date(Date.now() - 60 * 60 * 1000)};
+
 const SID = "00000000-0000-4000-8000-000000000000";
 
 /**
@@ -40,7 +45,10 @@ function fakeDb(sessionData: DocumentData): {
   opWrites: () => number;
 } {
   let opWrites = 0;
-  const snap: FakeSnap = {exists: true, data: () => sessionData};
+  const snap: FakeSnap = {
+    exists: true,
+    data: () => ({createdAt: CREATED_AT, ...sessionData}),
+  };
   const docRef: FakeDocRef = {
     get: async () => snap,
     update: async () => undefined,
