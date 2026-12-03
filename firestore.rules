@@ -360,7 +360,7 @@ service cloud.firestore {
     match /ganttapp_profiles/{userId} {
       allow get: if isAuth();
       allow list: if false;
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow write: if isAuth() && request.auth.uid == userId && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /ganttapp_settings/{userId} {
       allow read, write: if isAuth() && request.auth.uid == userId;
@@ -456,7 +456,7 @@ service cloud.firestore {
     match /spertstorymap_profiles/{uid} {
       allow get: if isAuth();
       allow list: if false;
-      allow write: if isAuth() && request.auth.uid == uid;
+      allow write: if isAuth() && request.auth.uid == uid && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /spertstorymap_settings/{uid} {
       allow read, write: if isAuth() && request.auth.uid == uid;
@@ -574,7 +574,7 @@ service cloud.firestore {
     match /spertscheduler_profiles/{userId} {
       allow get: if isAuth();
       allow list: if false;
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow write: if isAuth() && request.auth.uid == userId && (request.method == 'delete' || profileEmailMatchesToken());
     }
     // v0.22.2 security fix (L2): added hasOnly() to prevent arbitrary field writes
     // v0.28.0: added targetFinishGreenPct, targetFinishAmberPct
@@ -674,7 +674,7 @@ service cloud.firestore {
     match /spertforecaster_profiles/{uid} {
       allow get: if isAuth();
       allow list: if false;
-      allow write: if isAuth() && request.auth.uid == uid;
+      allow write: if isAuth() && request.auth.uid == uid && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /spertforecaster_settings/{uid} {
       allow read, write: if isAuth() && request.auth.uid == uid;
@@ -807,7 +807,7 @@ service cloud.firestore {
     match /myscrumbudget_profiles/{userId} {
       allow get: if isAuth();
       allow list: if false;
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow write: if isAuth() && request.auth.uid == userId && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /myscrumbudget_settings/{userId} {
       allow read, write: if isAuth() && request.auth.uid == userId;
@@ -888,7 +888,7 @@ service cloud.firestore {
     match /spertcfd_profiles/{userId} {
       allow get: if isAuth();
       allow list: if false;
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow write: if isAuth() && request.auth.uid == userId && (request.method == 'delete' || profileEmailMatchesToken());
     }
     // ── SPERT-CFD Per-User Settings ──
     // v0.12.2 (L-2): added keys().hasOnly() to prevent arbitrary field
@@ -1027,7 +1027,7 @@ service cloud.firestore {
     match /spertahp_profiles/{uid} {
       allow get: if isAuth();
       allow list: if false;
-      allow write: if isAuth() && request.auth.uid == uid;
+      allow write: if isAuth() && request.auth.uid == uid && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /spertahp_settings/{uid} {
       allow read, write: if isAuth() && request.auth.uid == uid;
@@ -1065,8 +1065,8 @@ service cloud.firestore {
     // spertsuite_profiles: cross-app profile mirror. Each app writes its
     // own user's profile here on sign-in. Member lists read it by uid as a
     // fallback; nothing resolves identity from it (SH-1, landing v2.6.3).
-    // No client may list any *_profiles collection (SH-2): reads are get
-    // by uid only, which every app's member list uses.
+    // Writes carry the signer's own email (A-03, profileEmailMatchesToken())
+    // and no client may list any *_profiles collection (SH-2).
     //
     // spertsuite_rate_limits: per-user invitation send counters
     // ({ date: ISO string, count: number }, resets when date rolls over).
@@ -1091,7 +1091,7 @@ service cloud.firestore {
     match /spertsuite_profiles/{uid} {
       allow get: if isAuth();
       allow list: if false;
-      allow write: if isAuth() && request.auth.uid == uid;
+      allow write: if isAuth() && request.auth.uid == uid && (request.method == 'delete' || profileEmailMatchesToken());
     }
     match /spertsuite_rate_limits/{uid} {
       allow read, write: if false;
@@ -1212,6 +1212,12 @@ service cloud.firestore {
       // Admin-only: generatePairingCode + resolve_session_code use the
       // Admin SDK (bypasses rules). No browser access.
       allow read, write: if false;
+    }
+
+    // A-03 (landing, profile email binding): a profile's email is the signed-in
+    // account's own, compared case-insensitively. Used by all eight *_profiles blocks.
+    function profileEmailMatchesToken() {
+      return request.resource.data.email.lower() == request.auth.token.get('email', '').lower();
     }
   }
 }
