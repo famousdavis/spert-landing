@@ -359,7 +359,7 @@ service cloud.firestore {
     // shareProject() helper (which did a full-collection getDocs scan).
     match /ganttapp_profiles/{userId} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
+      allow list: if false;
       allow write: if isAuth() && request.auth.uid == userId;
     }
     match /ganttapp_settings/{userId} {
@@ -455,7 +455,7 @@ service cloud.firestore {
     }
     match /spertstorymap_profiles/{uid} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
+      allow list: if false;
       allow write: if isAuth() && request.auth.uid == uid;
     }
     match /spertstorymap_settings/{uid} {
@@ -573,7 +573,7 @@ service cloud.firestore {
     // even if this rule is regressed in the future.
     match /spertscheduler_profiles/{userId} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
+      allow list: if false;
       allow write: if isAuth() && request.auth.uid == userId;
     }
     // v0.22.2 security fix (L2): added hasOnly() to prevent arbitrary field writes
@@ -673,7 +673,7 @@ service cloud.firestore {
     // through sendInvitationEmail (Cloud Function, Admin SDK, bypasses rules).
     match /spertforecaster_profiles/{uid} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
+      allow list: if false;
       allow write: if isAuth() && request.auth.uid == uid;
     }
     match /spertforecaster_settings/{uid} {
@@ -806,7 +806,7 @@ service cloud.firestore {
     // myscrumbudget_profiles directly.
     match /myscrumbudget_profiles/{userId} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
+      allow list: if false;
       allow write: if isAuth() && request.auth.uid == userId;
     }
     match /myscrumbudget_settings/{userId} {
@@ -887,7 +887,7 @@ service cloud.firestore {
     // and never reads spertcfd_profiles directly.
     match /spertcfd_profiles/{userId} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
+      allow list: if false;
       allow write: if isAuth() && request.auth.uid == userId;
     }
     // ── SPERT-CFD Per-User Settings ──
@@ -1020,13 +1020,13 @@ service cloud.firestore {
     // v0.7.2 security fix (audit finding 3.6, Option B): replaced `allow read`
     // with get + limit-constrained list. Blocks bulk enumeration of the
     // profiles collection by any authenticated Firebase user (shared auth
-    // tenant with the rest of the SPERT suite). The share-by-email flow in
-    // SharingSection still works because its query is limit(1)-constrained.
-    // Does not prevent one-email-at-a-time probing — that's acknowledged as
-    // a deliberate tradeoff for share-by-email UX without a Cloud Function.
+    // tenant with the rest of the SPERT suite). Superseded by SH-2: listing
+    // is now refused outright (`allow list: if false`), so reads are get by
+    // uid only and no one-email-at-a-time lookup remains. SharingSection's
+    // legacy lookup is dead (INVITATIONS_ENABLED is a compile-time true).
     match /spertahp_profiles/{uid} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
+      allow list: if false;
       allow write: if isAuth() && request.auth.uid == uid;
     }
     match /spertahp_settings/{uid} {
@@ -1063,10 +1063,10 @@ service cloud.firestore {
     // resource.data.emailSendCount + 1` constraint on the new write rule.
     //
     // spertsuite_profiles: cross-app profile mirror. Each app writes its
-    // own user's profile here on sign-in (alongside its app-specific
-    // _profiles doc). The list rule is limit(1)-constrained — same
-    // pattern as spertahp_profiles — to prevent bulk enumeration while
-    // permitting one-email-at-a-time lookups inside Cloud Functions.
+    // own user's profile here on sign-in. Member lists read it by uid as a
+    // fallback; nothing resolves identity from it (SH-1, landing v2.6.3).
+    // No client may list any *_profiles collection (SH-2): reads are get
+    // by uid only, which every app's member list uses.
     //
     // spertsuite_rate_limits: per-user invitation send counters
     // ({ date: ISO string, count: number }, resets when date rolls over).
@@ -1090,7 +1090,7 @@ service cloud.firestore {
     }
     match /spertsuite_profiles/{uid} {
       allow get: if isAuth();
-      allow list: if isAuth() && request.query.limit <= 1;
+      allow list: if false;
       allow write: if isAuth() && request.auth.uid == uid;
     }
     match /spertsuite_rate_limits/{uid} {

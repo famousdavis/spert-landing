@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.12',
+    date: 'December 3, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'A signed-in user can no longer page through other people’s profiles or search them by email address. Each SPERT® app reads a profile only by the account it belongs to, which is how project member lists already work, so they are unchanged.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.11',
     date: 'November 29, 2026',
     sections: [
