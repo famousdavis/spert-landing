@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.13',
+    date: 'December 3, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'The email address saved on your profile in each SPERT® app must now be the one on the account you signed in with. A project’s member list can no longer show an address that someone typed in for themselves.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.12',
     date: 'December 3, 2026',
     sections: [
