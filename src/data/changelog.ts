@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.15',
+    date: 'December 5, 2026',
+    sections: [
+      {
+        heading: 'Home page',
+        items: [
+          'The training tile is now titled Want Training?, without quotation marks, in place of “I Want Training”. Its description now reads “Hands-on training for you or your team. Let’s talk.”, so it no longer repeats the question.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.14',
     date: 'December 5, 2026',
     sections: [
