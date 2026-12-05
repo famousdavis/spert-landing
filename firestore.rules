@@ -316,6 +316,17 @@ service cloud.firestore {
       allow create: if isAuth()
                     && request.resource.data.owner == request.auth.uid
                     && request.resource.data.members[request.auth.uid] == 'owner'
+                    // A-01 (plan v3, 2026-12-04): the creator may name only
+                    // themselves, as Scheduler's create does (CI-2). Otherwise a
+                    // create could list another user and put the project on their
+                    // dashboard. With the line above, size() == 1 means exactly
+                    // {uid: 'owner'}.
+                    // GanttApp's create writes exactly that: executeFirestoreSave
+                    // and switchToCloudMode, both through projectToFirestoreMeta.
+                    // Members are added later; the update rules below say by whom.
+                    // Not hasOnly(): see Scheduler's create. Covered by
+                    // rules-tests/project-membership.test.ts.
+                    && request.resource.data.members.size() == 1
                     && request.resource.data.keys().hasOnly(ganttAppProjectFields());
       // v0.22.2 (S4): affectedKeys().hasOnly() allowlist on update. We use
       // affectedKeys() rather than keys() so legacy docs with stale unknown
@@ -327,7 +338,32 @@ service cloud.firestore {
                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner', 'members']))
                       || resource.data.members[request.auth.uid] == 'owner'
                     )
+                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
+                    // only shrinks and `owner` never moves. Adding a member goes
+                    // through the invitation Cloud Functions (Admin SDK), which check
+                    // ownership and resolve the person in Auth. Every live client update
+                    // still passes: role changes, removals, and full replaces that carry
+                    // the stored map. Covered by rules-tests/project-membership.test.ts.
+                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(ganttAppProjectFields());
+      // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
+      // statement. A member who is not the owner may delete ONLY their own
+      // entry, and change nothing else. Client write, and nothing else in it:
+      //   updateDoc(ref, {[`members.${uid}`]: deleteField()})
+      // (each app's Leave button follows in its own release). Two conjuncts
+      // are kept on purpose although no case falsifies them:
+      // `uid in resource.data.members` and the role line. The
+      // members-diff line and the owner's own update right imply them; they
+      // stay as defence in depth, so do not tidy them away. Set equality, not
+      // hasOnly() (see Scheduler's create). Covered by
+      // rules-tests/project-membership.test.ts.
+      allow update: if isAuth()
+                    && request.auth.uid in resource.data.members
+                    && resource.data.members[request.auth.uid] != 'owner'
+                    && request.resource.data.diff(resource.data).affectedKeys() == ['members'].toSet()
+                    && request.resource.data.members.diff(resource.data.members).affectedKeys() == [request.auth.uid].toSet()
+                    && !(request.auth.uid in request.resource.data.members);
       allow delete: if isAuth() &&
         resource.data.members[request.auth.uid] == 'owner';
       // v0.22.2 (S4): split `allow write` into create + update + delete so
@@ -443,6 +479,18 @@ service cloud.firestore {
       allow create: if isAuth()
                     && request.resource.data.owner == request.auth.uid
                     && request.resource.data.members[request.auth.uid] == 'owner'
+                    // A-01 (plan v3, 2026-12-04): the creator may name only
+                    // themselves, as Scheduler's create does (CI-2). Otherwise a
+                    // create could list another user and put the project on their
+                    // dashboard. With the line above, size() == 1 means exactly
+                    // {uid: 'owner'}.
+                    // Story Map's creates write exactly that: createProduct (also
+                    // Duplicate and import), replaceProduct on an absent document,
+                    // and migrateLocalToCloud.
+                    // Members are added later; the update rules below say by whom.
+                    // Not hasOnly(): see Scheduler's create. Covered by
+                    // rules-tests/project-membership.test.ts.
+                    && request.resource.data.members.size() == 1
                     && request.resource.data.keys().hasOnly(spertStoryMapProjectFields());
       allow update: if isAuth()
                     && (resource.data.members[request.auth.uid] == 'owner' || resource.data.members[request.auth.uid] == 'editor')
@@ -450,7 +498,32 @@ service cloud.firestore {
                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner', 'members']))
                       || resource.data.members[request.auth.uid] == 'owner'
                     )
+                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
+                    // only shrinks and `owner` never moves. Adding a member goes
+                    // through the invitation Cloud Functions (Admin SDK), which check
+                    // ownership and resolve the person in Auth. Every live client update
+                    // still passes: role changes, removals, and full replaces that carry
+                    // the stored map. Covered by rules-tests/project-membership.test.ts.
+                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertStoryMapProjectFields());
+      // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
+      // statement. A member who is not the owner may delete ONLY their own
+      // entry, and change nothing else. Client write, and nothing else in it:
+      //   updateDoc(ref, {[`members.${uid}`]: deleteField()})
+      // (each app's Leave button follows in its own release). Two conjuncts
+      // are kept on purpose although no case falsifies them:
+      // `uid in resource.data.members` and the role line. The
+      // members-diff line and the owner's own update right imply them; they
+      // stay as defence in depth, so do not tidy them away. Set equality, not
+      // hasOnly() (see Scheduler's create). Covered by
+      // rules-tests/project-membership.test.ts.
+      allow update: if isAuth()
+                    && request.auth.uid in resource.data.members
+                    && resource.data.members[request.auth.uid] != 'owner'
+                    && request.resource.data.diff(resource.data).affectedKeys() == ['members'].toSet()
+                    && request.resource.data.members.diff(resource.data.members).affectedKeys() == [request.auth.uid].toSet()
+                    && !(request.auth.uid in request.resource.data.members);
       allow delete: if isAuth() && resource.data.members[request.auth.uid] == 'owner';
     }
     match /spertstorymap_profiles/{uid} {
@@ -518,8 +591,8 @@ service cloud.firestore {
                     && request.resource.data.members[request.auth.uid] == 'owner'
                     // CI-2 (2026-10-24 audit): the creator may name only
                     // themselves. Otherwise a create could list another user
-                    // and push the project onto their dashboard. Sharing goes
-                    // through an owner update or the invitation Cloud Functions.
+                    // and push the project onto their dashboard. Members are added
+                    // later; the update rules below say by whom.
                     // With the line above, size() == 1 means exactly
                     // {uid: 'owner'}. Not written as hasOnly(): that operator is
                     // reserved for field allowlists, which the register guard
@@ -544,6 +617,14 @@ service cloud.firestore {
                     // edit that rewrites it to a loop-inducing value.
                     && request.resource.data.schemaVersion is int
                     && request.resource.data.schemaVersion >= 1
+                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
+                    // only shrinks and `owner` never moves. Adding a member goes
+                    // through the invitation Cloud Functions (Admin SDK), which check
+                    // ownership and resolve the person in Auth. Every live client update
+                    // still passes: role changes, removals, and full replaces that carry
+                    // the stored map. Covered by rules-tests/project-membership.test.ts.
+                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertSchedulerProjectFields());
       // CI-2 (2026-10-24 audit): Leave project. A member may delete ONLY their
       // own entry. Viewers have no other update right, so this is its own
@@ -644,6 +725,17 @@ service cloud.firestore {
         (resource.data.owner == request.auth.uid || request.auth.uid in resource.data.members);
       allow create: if isAuth()
                     && request.resource.data.owner == request.auth.uid
+                    // A-01 (plan v3, 2026-12-04): a create may name nobody in
+                    // `members` (Forecaster keeps its owner out of the map): absent
+                    // or empty. Otherwise a create could list another user and put the
+                    // project on their dashboard. This also refuses a `members` that
+                    // is not a map. Forecaster's create writes `members: {}`
+                    // (saveProjectImmediate through projectToFirestoreDoc, for a new
+                    // project, an import's create and migrateLocalToCloud); a
+                    // name-conflict Replace updates in place since Forecaster v0.54.10.
+                    // Members are added later; the update rules below say by whom.
+                    // Covered by rules-tests/project-membership.test.ts.
+                    && request.resource.data.get('members', {}) == {}
                     && request.resource.data.keys().hasOnly(spertForecasterProjectFields());
       allow update: if isAuth()
                     && (resource.data.owner == request.auth.uid || resource.data.members[request.auth.uid] == 'editor')
@@ -651,7 +743,32 @@ service cloud.firestore {
                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner', 'members']))
                       || resource.data.owner == request.auth.uid
                     )
+                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
+                    // only shrinks and `owner` never moves. Adding a member goes
+                    // through the invitation Cloud Functions (Admin SDK), which check
+                    // ownership and resolve the person in Auth. Every live client update
+                    // still passes: role changes, removals, and full replaces that carry
+                    // the stored map. Covered by rules-tests/project-membership.test.ts.
+                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertForecasterProjectFields());
+      // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
+      // statement. A member who is not the owner may delete ONLY their own
+      // entry, and change nothing else. Client write, and nothing else in it:
+      //   updateDoc(ref, {[`members.${uid}`]: deleteField()})
+      // (each app's Leave button follows in its own release). Two conjuncts
+      // are kept on purpose although no case falsifies them:
+      // `uid in resource.data.members` and the `owner` line. The
+      // members-diff line and the owner's own update right imply them; they
+      // stay as defence in depth, so do not tidy them away. Set equality, not
+      // hasOnly() (see Scheduler's create). Covered by
+      // rules-tests/project-membership.test.ts.
+      allow update: if isAuth()
+                    && request.auth.uid in resource.data.members
+                    && resource.data.owner != request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys() == ['members'].toSet()
+                    && request.resource.data.members.diff(resource.data.members).affectedKeys() == [request.auth.uid].toSet()
+                    && !(request.auth.uid in request.resource.data.members);
       allow delete: if isAuth() &&
         resource.data.owner == request.auth.uid;
     }
@@ -727,6 +844,17 @@ service cloud.firestore {
       allow create: if isAuth()
                     && request.resource.data.owner == request.auth.uid
                     && request.resource.data.members[request.auth.uid] == 'owner'
+                    // A-01 (plan v3, 2026-12-04): the creator may name only
+                    // themselves, as Scheduler's create does (CI-2). Otherwise a
+                    // create could list another user and put the project on their
+                    // dashboard. With the line above, size() == 1 means exactly
+                    // {uid: 'owner'}.
+                    // MyScrumBudget's creates write exactly that: createProject,
+                    // and importAll for a new id.
+                    // Members are added later; the update rules below say by whom.
+                    // Not hasOnly(): see Scheduler's create. Covered by
+                    // rules-tests/project-membership.test.ts.
+                    && request.resource.data.members.size() == 1
                     && request.resource.data.keys().hasOnly(myScrumBudgetProjectFields());
       // v0.28.2 (M5): affectedKeys().hasOnly() allowlist on update. Uses
       // affectedKeys() not keys() so legacy docs with stale unknown fields
@@ -789,7 +917,32 @@ service cloud.firestore {
                        ]))
                       || resource.data.members[request.auth.uid] == 'owner'
                     )
+                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
+                    // only shrinks and `owner` never moves. Adding a member goes
+                    // through the invitation Cloud Functions (Admin SDK), which check
+                    // ownership and resolve the person in Auth. Every live client update
+                    // still passes: role changes, removals, and full replaces that carry
+                    // the stored map. Covered by rules-tests/project-membership.test.ts.
+                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(myScrumBudgetProjectFields());
+      // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
+      // statement. A member who is not the owner may delete ONLY their own
+      // entry, and change nothing else. Client write, and nothing else in it:
+      //   updateDoc(ref, {[`members.${uid}`]: deleteField()})
+      // (each app's Leave button follows in its own release). Two conjuncts
+      // are kept on purpose although no case falsifies them:
+      // `uid in resource.data.members` and the role line. The
+      // members-diff line and the owner's own update right imply them; they
+      // stay as defence in depth, so do not tidy them away. Set equality, not
+      // hasOnly() (see Scheduler's create). Covered by
+      // rules-tests/project-membership.test.ts.
+      allow update: if isAuth()
+                    && request.auth.uid in resource.data.members
+                    && resource.data.members[request.auth.uid] != 'owner'
+                    && request.resource.data.diff(resource.data).affectedKeys() == ['members'].toSet()
+                    && request.resource.data.members.diff(resource.data.members).affectedKeys() == [request.auth.uid].toSet()
+                    && !(request.auth.uid in request.resource.data.members);
       allow delete: if isAuth() &&
         resource.data.members[request.auth.uid] == 'owner';
     }
@@ -855,6 +1008,18 @@ service cloud.firestore {
       allow create: if isAuth()
                     && request.resource.data.owner == request.auth.uid
                     && request.resource.data.members[request.auth.uid] == 'owner'
+                    // A-01 (plan v3, 2026-12-04): the creator may name only
+                    // themselves, as Scheduler's create does (CI-2). Otherwise a
+                    // create could list another user and put the project on their
+                    // dashboard. With the line above, size() == 1 means exactly
+                    // {uid: 'owner'}.
+                    // CFD's creates write exactly that: createProject (through
+                    // placedProjectWrite; create, clone and import) and
+                    // migrateLocalToCloud.
+                    // Members are added later; the update rules below say by whom.
+                    // Not hasOnly(): see Scheduler's create. Covered by
+                    // rules-tests/project-membership.test.ts.
+                    && request.resource.data.members.size() == 1
                     && request.resource.data.keys().hasOnly(spertCfdProjectFields());
 
       // v0.12.2 (M-2): affectedKeys().hasOnly() allowlist on update. Uses
@@ -870,7 +1035,33 @@ service cloud.firestore {
                       // Owners can change anything
                       || isCfdOwner(resource.data)
                     )
+                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
+                    // only shrinks and `owner` never moves. Adding a member goes
+                    // through the invitation Cloud Functions (Admin SDK), which check
+                    // ownership and resolve the person in Auth. Every live client update
+                    // still passes: role changes, removals, and full replaces that carry
+                    // the stored map. Covered by rules-tests/project-membership.test.ts.
+                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertCfdProjectFields());
+
+      // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
+      // statement. A member who is not the owner may delete ONLY their own
+      // entry, and change nothing else. Client write, and nothing else in it:
+      //   updateDoc(ref, {[`members.${uid}`]: deleteField()})
+      // (each app's Leave button follows in its own release). Two conjuncts
+      // are kept on purpose although no case falsifies them:
+      // `uid in resource.data.members` and the role line. The
+      // members-diff line and the owner's own update right imply them; they
+      // stay as defence in depth, so do not tidy them away. Set equality, not
+      // hasOnly() (see Scheduler's create). Covered by
+      // rules-tests/project-membership.test.ts.
+      allow update: if isAuth()
+                    && request.auth.uid in resource.data.members
+                    && resource.data.members[request.auth.uid] != 'owner'
+                    && request.resource.data.diff(resource.data).affectedKeys() == ['members'].toSet()
+                    && request.resource.data.members.diff(resource.data.members).affectedKeys() == [request.auth.uid].toSet()
+                    && !(request.auth.uid in request.resource.data.members);
 
       allow delete: if isAuth() && isCfdOwner(resource.data);
     }
@@ -999,6 +1190,18 @@ service cloud.firestore {
       allow create: if isAuth()
                     && request.resource.data.owner == request.auth.uid
                     && request.resource.data.members[request.auth.uid] == 'owner'
+                    // A-01 (plan v3, 2026-12-04): the creator may name only
+                    // themselves, as Scheduler's create does (CI-2). Otherwise a
+                    // create could list another user and put the project on their
+                    // dashboard. With the line above, size() == 1 means exactly
+                    // {uid: 'owner'}.
+                    // AHP's creates write exactly that: createModel, and
+                    // createModelFromBundle for JSON import and the local-to-cloud
+                    // upload, which names only the uploader since AHP v0.21.6.
+                    // Members are added later; the update rules below say by whom.
+                    // Not hasOnly(): see Scheduler's create. Covered by
+                    // rules-tests/project-membership.test.ts.
+                    && request.resource.data.members.size() == 1
                     && request.resource.data.keys().hasOnly(spertAhpProjectFields());
       allow update: if isAuth()
                     && (resource.data.members[request.auth.uid] == 'owner' || resource.data.members[request.auth.uid] == 'editor')
@@ -1013,7 +1216,48 @@ service cloud.firestore {
                            'collaborators'
                          ])
                     )
+                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
+                    // only shrinks and `owner` never moves. Adding a member goes
+                    // through the invitation Cloud Functions (Admin SDK), which check
+                    // ownership and resolve the person in Auth. Every live client update
+                    // still passes: role changes, removals, and full replaces that carry
+                    // the stored map. Covered by rules-tests/project-membership.test.ts.
+                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertAhpProjectFields());
+      // A-01 (plan v3, 2026-12-04): Leave project, AHP. A member who is not
+      // the owner may delete ONLY their own `members` entry, in one of two
+      // client writes, and change nothing else:
+      //   - members only: updateDoc(ref, {[`members.${uid}`]: deleteField()});
+      //   - members plus `collaborators`: the stored list with exactly one
+      //     entry removed, the leaver's own, and nothing added. It keeps the
+      //     synthesis honest (it counts collaborators[] entries).
+      // The app's Leave button (its own release) tries the second when the
+      // stored list holds exactly one entry for the leaver, else the first.
+      // Kept on purpose although no case falsifies them:
+      // `uid in resource.data.members` and the role line (the members-diff
+      // line and the owner's own update right imply them). The subset line
+      // (`new.removeAll(old).size() == 0`) and the one-removed line
+      // (`old.removeAll(new).size() == 1`) are redundant on a list without
+      // duplicates; only a stored duplicate exposes them (cases LRd, LBd). Do
+      // not tidy any of them away. Set equality, removeAll() and size(), not
+      // hasOnly() (see Scheduler's create). Covered by
+      // rules-tests/project-membership.test.ts.
+      allow update: if isAuth()
+                    && request.auth.uid in resource.data.members
+                    && resource.data.members[request.auth.uid] != 'owner'
+                    && request.resource.data.members.diff(resource.data.members).affectedKeys() == [request.auth.uid].toSet()
+                    && !(request.auth.uid in request.resource.data.members)
+                    && (
+                      request.resource.data.diff(resource.data).affectedKeys() == ['members'].toSet()
+                      || (
+                        request.resource.data.diff(resource.data).affectedKeys() == ['members', 'collaborators'].toSet()
+                        && request.resource.data.collaborators.removeAll(resource.data.collaborators).size() == 0
+                        && resource.data.collaborators.removeAll(request.resource.data.collaborators).size() == 1
+                        && resource.data.collaborators.removeAll(request.resource.data.collaborators)[0].userId == request.auth.uid
+                        && request.resource.data.collaborators.size() == resource.data.collaborators.size() - 1
+                      )
+                    );
       allow delete: if isAuth() &&
         resource.data.members[request.auth.uid] == 'owner';
     }

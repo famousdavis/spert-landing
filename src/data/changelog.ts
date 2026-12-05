@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.14',
+    date: 'December 5, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'Projects in cloud storage can no longer be created with other people already on them, and people are added to an existing project only through a sharing invitation. Anyone added to a project can now remove themselves from it; each app’s Leave button follows in its own release.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.13',
     date: 'December 3, 2026',
     sections: [
