@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.17',
+    date: 'December 5, 2026',
+    sections: [
+      {
+        heading: 'Home page',
+        items: [
+          'The SPERT® CFD tile now shows a small cumulative flow diagram, in the colours of the app’s sample project, in place of a generic chart emoji.',
+          'Every tile’s heading now sits at the same height. The GanttApp™ and CFD tiles, whose icons are drawn rather than emoji, had theirs a few pixels higher than the tiles beside them.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.16',
     date: 'December 5, 2026',
     sections: [

@@ -35,6 +35,37 @@ function GanttIcon() {
   );
 }
 
+// A miniature cumulative flow diagram, in the colours of SPERT® CFD's sample
+// project (Backlog, Analysis, In Dev, Review, Done): each band is drawn from its
+// top edge down to the baseline, back to front, so the bands stack. The group
+// carries the chart's 0.8 opacity, so overlapping bands do not blend.
+function CfdIcon() {
+  return (
+    <svg
+      width="36"
+      height="36"
+      viewBox="0 0 24 24"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      role="img"
+    >
+      <g opacity="0.8">
+        {/* Backlog */}
+        <path d="M2 11 C2.83 10.75 5.33 10.08 7 9.5 C8.67 8.92 10.33 8.17 12 7.5 C13.67 6.83 15.33 6.17 17 5.5 C18.67 4.83 21.17 3.83 22 3.5 L22 21 L2 21 Z" fill="#64748b" />
+        {/* Analysis */}
+        <path d="M2 15.5 C2.83 15.17 5.33 14.08 7 13.5 C8.67 12.92 10.33 12.58 12 12 C13.67 11.42 15.33 10.75 17 10 C18.67 9.25 21.17 7.92 22 7.5 L22 21 L2 21 Z" fill="#f59e0b" />
+        {/* In Dev */}
+        <path d="M2 17 C2.83 16.83 5.33 16.58 7 16 C8.67 15.42 10.33 14.25 12 13.5 C13.67 12.75 15.33 12.25 17 11.5 C18.67 10.75 21.17 9.42 22 9 L22 21 L2 21 Z" fill="#3b82f6" />
+        {/* Review */}
+        <path d="M2 19 C2.83 18.75 5.33 18.08 7 17.5 C8.67 16.92 10.33 16.25 12 15.5 C13.67 14.75 15.33 13.75 17 13 C18.67 12.25 21.17 11.33 22 11 L22 21 L2 21 Z" fill="#8b5cf6" />
+        {/* Done */}
+        <path d="M2 21 C2.83 20.75 5.33 20.17 7 19.5 C8.67 18.83 10.33 17.75 12 17 C13.67 16.25 15.33 15.75 17 15 C18.67 14.25 21.17 12.92 22 12.5 L22 21 L2 21 Z" fill="#22c55e" />
+      </g>
+      <path d="M1.5 2.5 V21.5 H22.5" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="0.75" />
+    </svg>
+  );
+}
+
 export const apps: AppInfo[] = [
   {
     name: 'SPERT® Story Map',
@@ -78,6 +109,7 @@ export const apps: AppInfo[] = [
     description: 'See where work is piling up before it becomes a missed deadline.',
     url: 'https://cfd.spertsuite.com/',
     icon: '\uD83D\uDCC8',
+    iconNode: <CfdIcon />,
     color: '#7c3aed',
     labelColorDark: '#9863f1',
     linkLabel: 'Analyze Your Flow',
