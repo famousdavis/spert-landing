@@ -4,7 +4,7 @@
 
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
-import { Analytics } from '@vercel/analytics/next';
+import SiteAnalytics from '@/components/SiteAnalytics';
 import './globals.css';
 
 const geistSans = Geist({
@@ -53,7 +53,7 @@ export default function RootLayout({
           Skip to main content
         </a>
         {children}
-        <Analytics />
+        <SiteAnalytics />
       </body>
     </html>
   );
