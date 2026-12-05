@@ -230,7 +230,13 @@ function seedValue(field: string, uid: string, c?: AllowlistContract): unknown {
   // ever consulted - the case would go green for the wrong reason on a DENY
   // and red for the wrong reason on an ALLOW. `members` still changes between
   // seed and target, so the escalation guard is still genuinely exercised.
-  if (field === 'owner') return c?.ownerOrthogonal ? uid : 'uid_previous_owner';
+  //
+  // A-01 Phase 2 (plan v3 §8b): the seed's `owner` is the acting uid for EVERY
+  // contract now, not only Forecaster's, because a client update may never
+  // change `owner`. So no ALLOWED update shape exercises `owner` in the update
+  // allowlists any more; the create shapes still do. Expected, not a gap.
+  // rules-tests/project-membership.test.ts pins the refusal (O4, R2c).
+  if (field === 'owner') return uid;
   if (field === 'members') return { [uid]: 'owner', [BOB]: 'editor' };
   const a = anon(c, field);
   if (a) return a.seed;
@@ -369,16 +375,30 @@ function write(
 
 /**
  * Collections whose create rule requires `members` to name only the creator
- * (CI-2, 2026-10-24: `members.size() == 1`). Their own suite is
- * rules-tests/spertscheduler-membership.test.ts.
+ * (`members.size() == 1`): Scheduler since CI-2 (2026-10-24), the other five
+ * since A-01 (plan v3). Forecaster's create names nobody, handled separately
+ * in writtenValue(). Their own suites are
+ * rules-tests/spertscheduler-membership.test.ts and
+ * rules-tests/project-membership.test.ts.
  */
-const SELF_ONLY_MEMBERS_ON_CREATE: ReadonlySet<string> = new Set(['spertscheduler_projects']);
+const SELF_ONLY_MEMBERS_ON_CREATE: ReadonlySet<string> = new Set([
+  'spertscheduler_projects',
+  'ganttapp_projects',
+  'spertstorymap_projects',
+  'myscrumbudget_projects',
+  'spertcfd_projects',
+  'spertahp_projects',
+]);
 
 /**
  * The value `write()` sends for a field, and so the value `expectPersisted()`
- * must find. targetValue() everywhere, except `members` on a create at a
- * SELF_ONLY_MEMBERS_ON_CREATE collection: targetValue()'s map carries a second
- * entry so that UPDATES genuinely change it, which those creates refuse.
+ * must find. targetValue() everywhere, except `members`:
+ *   - on a create at a SELF_ONLY_MEMBERS_ON_CREATE collection, the creator
+ *     alone: targetValue()'s map carries a second entry so that UPDATES
+ *     genuinely change it, which those creates refuse;
+ *   - on a Forecaster create, `{}` (A-01: a create may name nobody);
+ *   - on an update, a role change only (A-01 Phase 2: a client update may
+ *     never ADD a key), so the map still changes against seedValue()'s.
  */
 function writtenValue(
   c: AllowlistContract,
@@ -388,6 +408,12 @@ function writtenValue(
 ): unknown {
   if (field === 'members' && op === 'create' && SELF_ONLY_MEMBERS_ON_CREATE.has(c.collection)) {
     return { [uid]: 'owner' };
+  }
+  if (field === 'members' && op === 'create' && c.collection === 'spertforecaster_projects') {
+    return {};
+  }
+  if (field === 'members' && op === 'update' && c.allowlist.includes('owner')) {
+    return { [uid]: 'owner', [BOB]: 'viewer' };
   }
   const a = anon(c, field);
   if (a) return a.written ?? a.target;

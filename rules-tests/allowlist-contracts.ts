@@ -575,7 +575,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'ganttapp_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [319, 330],
+    lines: [330, 349],
     shape: 'project',
     allowlist: [
       'name', 'owner', 'members', 'finishDate', 'order',
@@ -611,7 +611,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'ganttapp_projects',
     sub: 'releases',
     ops: ['create', 'update'],
-    lines: [340, 342],
+    lines: [376, 378],
     shape: 'subcollection',
     allowlist: [
       'name', 'startDate', 'earlyFinishDate', 'lateFinishDate',
@@ -640,7 +640,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertstorymap_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [446, 453],
+    lines: [494, 509],
     shape: 'project',
     allowlist: [
       'name', 'description', 'createdAt', 'updatedAt', 'schemaVersion',
@@ -740,7 +740,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertscheduler_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [531, 547],
+    lines: [604, 628],
     shape: 'project',
     allowlist: [
       'name', 'owner', 'members',
@@ -785,7 +785,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'myscrumbudget_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [730, 792],
+    lines: [858, 928],
     shape: 'project',
     allowlist: [
       'name', 'startDate', 'endDate',
@@ -854,7 +854,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertcfd_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [858, 873],
+    lines: [1023, 1046],
     shape: 'project',
     allowlist: [
       'name', 'owner', 'members',
@@ -891,7 +891,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertforecaster_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [647, 654],
+    lines: [739, 754],
     shape: 'project',
     // Exactly `keyof FirestoreProjectDoc` (types.ts). Every full write routes
     // through projectToFirestoreDoc, which emits these sixteen and nothing else;
@@ -971,7 +971,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertahp_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [1002, 1016],
+    lines: [1205, 1227],
     shape: 'project',
     // Exactly `keyof FirestoreModelDoc` (FirestoreAdapter.ts).
     allowlist: [
@@ -1036,7 +1036,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertscheduler_settings',
     sub: null,
     ops: ['write'],
-    lines: [586],
+    lines: [667],
     shape: 'selfOwned',
     allowlist: [
       'defaultTrialCount', 'defaultDistributionType', 'defaultConfidenceLevel',
@@ -1092,7 +1092,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertcfd_settings',
     sub: null,
     ops: ['write'],
-    lines: [926],
+    lines: [1117],
     shape: 'selfOwned',
     // `projectPrefs` since 2.14.3 (DASH26 R2a), allowlisted AHEAD of the CFD
     // release that writes it; written since spert-cfd v0.21.0. See `notes`.
@@ -1168,7 +1168,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'users',
     sub: null,
     ops: ['write'],
-    lines: [1108],
+    lines: [1352],
     shape: 'selfOwned',
     allowlist: ['acceptedAt', 'tosVersion', 'privacyPolicyVersion', 'appId', 'authProvider'],
     appMax: ['acceptedAt', 'tosVersion', 'privacyPolicyVersion', 'authProvider', 'appId'],
@@ -1202,7 +1202,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['create'],
-    lines: [1156],
+    lines: [1400],
     shape: 'anonymous',
     allowlist: [
       'createdAt', 'lastActiveAt', 'expiresAt', 'browserConnectedAt',
@@ -1247,7 +1247,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['update'],
-    lines: [1180],
+    lines: [1424],
     shape: 'anonymous',
     allowlist: [
       'browserConnectedAt', 'lastActiveAt', 'expiresAt',

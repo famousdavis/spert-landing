@@ -10,14 +10,19 @@
  * ---------------
  * Create used to check only that the creator was the owner, so a create could
  * also name another user, pushing the project onto their dashboard with no way
- * to leave it. Two rules close that:
+ * to leave it. CI-2 added two rules:
  *   - create: `members.size() == 1`, which with `members[uid] == 'owner'` means
  *     exactly `{[uid]: 'owner'}`;
  *   - a separate `allow update` letting a non-owner member delete ONLY their own
  *     entry (Leave project). The client write is exactly
  *     `updateDoc(ref, {[`members.${uid}`]: deleteField()})`.
- * Neither is written with hasOnly(), so the register guard does not see them;
- * this file is their coverage.
+ * Those two closed the create, not the harm: one owner update after a clean
+ * create could still add a member (A-01, plan v3). A-01 Phase 2 closes that on
+ * the main update statement: from a client, `members` only shrinks and `owner`
+ * never moves, so a member is added only through the invitation Cloud
+ * Functions. None of these is written with hasOnly(), so the register guard
+ * does not see them; this file and rules-tests/project-membership.test.ts (all
+ * seven project collections) are their coverage.
  *
  * WHAT THIS SUITE PINS
  * --------------------
@@ -26,6 +31,7 @@
  *   L1 (editor leaves, allowed)  vs L4 (editor removes someone else, denied)
  *   L1                           vs L5 (leave + any other field, denied)
  *   L2 (viewer leaves, allowed)  vs L6 (viewer edits own role, denied)
+ *   O2 (owner removes, allowed)  vs R2b (owner adds, denied: A-01 Phase 2)
  * plus L7 (a non-member cannot "leave") and E1, a control that an editor's
  * ordinary save still works beside the new rule.
  *
@@ -136,5 +142,16 @@ describe('CI-2 Leave project: a member may delete only their own entry', () => {
 
   it('E1 control: an editor saving scenarios still works beside the new rule', async () => {
     await assertSucceeds(updateDoc(doc(as(BOB), COL, 'shared'), { scenarios: [{ x: 1 }], updatedAt: 2 }));
+  });
+});
+
+describe('A-01: owner writes to `members`', () => {
+  it('O2 control: the owner removing a member is still allowed', async () => {
+    await assertSucceeds(updateDoc(doc(as(ALICE), COL, 'shared'), { [`members.${CAROL}`]: deleteField() }));
+  });
+
+  it('R2b after a clean create, the owner adding a member is denied (differential vs O2)', async () => {
+    await assertSucceeds(setDoc(doc(as(ALICE), COL, 'r2b'), projDoc(ALICE, { [ALICE]: 'owner' })));
+    await assertFails(updateDoc(doc(as(ALICE), COL, 'r2b'), { [`members.${DAVE}`]: 'editor' }));
   });
 });
