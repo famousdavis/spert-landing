@@ -8,16 +8,15 @@
  *
  * WHY THIS EXISTS
  * ---------------
- * Three rules, in every project collection:
+ * Two rules, in every project collection:
  *   - create: a project may name only its creator (`members.size() == 1` with
  *     `members[uid] == 'owner'`); Forecaster, which keeps its owner out of
  *     `members`, names nobody (`get('members', {}) == {}`). Scheduler has had
  *     this since CI-2;
  *   - Leave: a member who is not the owner may delete only their own entry
- *     (AHP: and, optionally, exactly their own `collaborators[]` entry);
- *   - Phase 2, on the main update: from a client, `members` only shrinks and
- *     `owner` never moves. A member is added only through the invitation
- *     Cloud Functions, which use the Admin SDK.
+ *     (AHP: and, optionally, exactly their own `collaborators[]` entry).
+ * Plan v3's Phase 2 (a client update never adds a member, never moves `owner`)
+ * is not in force, so an owner can still add a member by a client update.
  * None is written with hasOnly(), so the register guard does not see them and
  * these pins appear in no register, as in rules-tests/spertscheduler-membership.test.ts.
  *
@@ -296,32 +295,11 @@ const COMMON: Case[] = [
     run: async (col) => { await seed(col, SHARED, sharedDoc(col)); return updateDoc(ref(ALICE, col, SHARED), leaveOwn(CAROL)); },
   },
   {
-    id: 'O3', what: 'the owner adds a user to a shared project by a client update', cols: ALL,
-    today: 'ALLOW', after: 'DENY',
-    run: async (col) => {
-      await seed(col, SHARED, sharedDoc(col));
-      return updateDoc(ref(ALICE, col, SHARED), { [`members.${DAVE}`]: 'viewer' });
-    },
-  },
-  {
-    id: 'O4', what: 'the owner sets `owner` to a member', cols: ALL,
-    today: 'ALLOW', after: 'DENY',
-    run: async (col) => { await seed(col, SHARED, sharedDoc(col)); return updateDoc(ref(ALICE, col, SHARED), { owner: BOB }); },
-  },
-  {
     id: 'O5', what: 'the owner deletes their own entry (Forecaster: the whole `members` field); pinned so a tightening is a decision', cols: ALL,
     today: 'ALLOW', after: 'ALLOW',
     run: async (col) => {
       await seed(col, SHARED, sharedDoc(col));
       return updateDoc(ref(ALICE, col, SHARED), col.ownerInMembers ? leaveOwn(ALICE) : { members: deleteField() });
-    },
-  },
-  {
-    id: 'R2b', what: 'after a clean create, the owner adds a user by a client update', cols: ALL,
-    today: 'ALLOW', after: 'DENY',
-    run: async (col) => {
-      await assertSucceeds(setDoc(ref(ALICE, col, 'r2b'), cleanDoc(col)));
-      return updateDoc(ref(ALICE, col, 'r2b'), { [`members.${DAVE}`]: 'editor' });
     },
   },
 ];
@@ -481,14 +459,6 @@ const FORECASTER: Case[] = [
     run: (col) => setDoc(ref(ALICE, col, 'new'), { ...col.base(), owner: ALICE, members: { [ALICE]: 'owner' } }),
   },
   {
-    id: 'R2c', what: 'after a clean create, the owner sets `owner` to a non-member', cols: ['forecaster'],
-    today: 'ALLOW', after: 'DENY',
-    run: async (col) => {
-      await assertSucceeds(setDoc(ref(ALICE, col, 'r2c'), cleanDoc(col)));
-      return updateDoc(ref(ALICE, col, 'r2c'), { owner: DAVE });
-    },
-  },
-  {
     id: 'F1', what: "the old Replace: a winner created carrying the original's members", cols: ['forecaster'],
     today: 'ALLOW', after: 'DENY',
     run: (col) => setDoc(ref(ALICE, col, 'winner'), { ...col.base(), owner: ALICE, members: { [BOB]: 'editor', [CAROL]: 'viewer' } }),
@@ -516,21 +486,6 @@ const FORECASTER: Case[] = [
     id: 'FR-E', what: "the same masked update from an editor (an import's update)", cols: ['forecaster'],
     today: 'ALLOW', after: 'ALLOW',
     run: async (col) => { await seed(col, SHARED, sharedDoc(col)); return forecasterMaskedUpdate(BOB, col); },
-  },
-];
-
-// ── The role-change race (Scheduler and Forecaster updateMemberRole, AHP updateCollaborator) ──
-const RACE: Case[] = [
-  {
-    // None of the three checks membership before writing the role (read at 6e0f93e, 3e58ad2, 52badfc),
-    // so a role change for someone who has left re-adds them. AHP's write also carries collaborators[].
-    id: 'RACE', what: 'the owner writes a role for someone not in `members`', cols: ['scheduler', 'forecaster', 'ahp'],
-    today: 'ALLOW', after: 'DENY',
-    run: async (col) => {
-      await seed(col, SHARED, sharedDoc(col));
-      const extra = col.key === 'ahp' ? { collaborators: [EA, EB, EC], updatedAt: T1 } : {};
-      return updateDoc(ref(ALICE, col, SHARED), { ...extra, [`members.${DAVE}`]: 'viewer' });
-    },
   },
 ];
 
@@ -705,7 +660,7 @@ const OTHER: Case[] = [
   },
 ];
 
-const CASES: Case[] = [...COMMON, ...REAL, ...FORECASTER, ...RACE, ...AHP, ...OTHER];
+const CASES: Case[] = [...COMMON, ...REAL, ...FORECASTER, ...AHP, ...OTHER];
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({

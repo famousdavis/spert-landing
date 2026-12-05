@@ -338,14 +338,6 @@ service cloud.firestore {
                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner', 'members']))
                       || resource.data.members[request.auth.uid] == 'owner'
                     )
-                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
-                    // only shrinks and `owner` never moves. Adding a member goes
-                    // through the invitation Cloud Functions (Admin SDK), which check
-                    // ownership and resolve the person in Auth. Every live client update
-                    // still passes: role changes, removals, and full replaces that carry
-                    // the stored map. Covered by rules-tests/project-membership.test.ts.
-                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(ganttAppProjectFields());
       // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
       // statement. A member who is not the owner may delete ONLY their own
@@ -498,14 +490,6 @@ service cloud.firestore {
                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner', 'members']))
                       || resource.data.members[request.auth.uid] == 'owner'
                     )
-                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
-                    // only shrinks and `owner` never moves. Adding a member goes
-                    // through the invitation Cloud Functions (Admin SDK), which check
-                    // ownership and resolve the person in Auth. Every live client update
-                    // still passes: role changes, removals, and full replaces that carry
-                    // the stored map. Covered by rules-tests/project-membership.test.ts.
-                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertStoryMapProjectFields());
       // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
       // statement. A member who is not the owner may delete ONLY their own
@@ -617,14 +601,6 @@ service cloud.firestore {
                     // edit that rewrites it to a loop-inducing value.
                     && request.resource.data.schemaVersion is int
                     && request.resource.data.schemaVersion >= 1
-                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
-                    // only shrinks and `owner` never moves. Adding a member goes
-                    // through the invitation Cloud Functions (Admin SDK), which check
-                    // ownership and resolve the person in Auth. Every live client update
-                    // still passes: role changes, removals, and full replaces that carry
-                    // the stored map. Covered by rules-tests/project-membership.test.ts.
-                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertSchedulerProjectFields());
       // CI-2 (2026-10-24 audit): Leave project. A member may delete ONLY their
       // own entry. Viewers have no other update right, so this is its own
@@ -743,14 +719,6 @@ service cloud.firestore {
                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner', 'members']))
                       || resource.data.owner == request.auth.uid
                     )
-                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
-                    // only shrinks and `owner` never moves. Adding a member goes
-                    // through the invitation Cloud Functions (Admin SDK), which check
-                    // ownership and resolve the person in Auth. Every live client update
-                    // still passes: role changes, removals, and full replaces that carry
-                    // the stored map. Covered by rules-tests/project-membership.test.ts.
-                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertForecasterProjectFields());
       // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
       // statement. A member who is not the owner may delete ONLY their own
@@ -917,14 +885,6 @@ service cloud.firestore {
                        ]))
                       || resource.data.members[request.auth.uid] == 'owner'
                     )
-                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
-                    // only shrinks and `owner` never moves. Adding a member goes
-                    // through the invitation Cloud Functions (Admin SDK), which check
-                    // ownership and resolve the person in Auth. Every live client update
-                    // still passes: role changes, removals, and full replaces that carry
-                    // the stored map. Covered by rules-tests/project-membership.test.ts.
-                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(myScrumBudgetProjectFields());
       // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
       // statement. A member who is not the owner may delete ONLY their own
@@ -1035,14 +995,6 @@ service cloud.firestore {
                       // Owners can change anything
                       || isCfdOwner(resource.data)
                     )
-                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
-                    // only shrinks and `owner` never moves. Adding a member goes
-                    // through the invitation Cloud Functions (Admin SDK), which check
-                    // ownership and resolve the person in Auth. Every live client update
-                    // still passes: role changes, removals, and full replaces that carry
-                    // the stored map. Covered by rules-tests/project-membership.test.ts.
-                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertCfdProjectFields());
 
       // A-01 (plan v3, 2026-12-04): Leave project, Scheduler's CI-2
@@ -1216,14 +1168,6 @@ service cloud.firestore {
                            'collaborators'
                          ])
                     )
-                    // A-01 (plan v3, 2026-12-04), Phase 2: from a client, `members`
-                    // only shrinks and `owner` never moves. Adding a member goes
-                    // through the invitation Cloud Functions (Admin SDK), which check
-                    // ownership and resolve the person in Auth. Every live client update
-                    // still passes: role changes, removals, and full replaces that carry
-                    // the stored map. Covered by rules-tests/project-membership.test.ts.
-                    && request.resource.data.get('members', {}).diff(resource.data.get('members', {})).addedKeys().size() == 0
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(spertAhpProjectFields());
       // A-01 (plan v3, 2026-12-04): Leave project, AHP. A member who is not
       // the owner may delete ONLY their own `members` entry, in one of two

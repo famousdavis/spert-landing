@@ -230,13 +230,7 @@ function seedValue(field: string, uid: string, c?: AllowlistContract): unknown {
   // ever consulted - the case would go green for the wrong reason on a DENY
   // and red for the wrong reason on an ALLOW. `members` still changes between
   // seed and target, so the escalation guard is still genuinely exercised.
-  //
-  // A-01 Phase 2 (plan v3 §8b): the seed's `owner` is the acting uid for EVERY
-  // contract now, not only Forecaster's, because a client update may never
-  // change `owner`. So no ALLOWED update shape exercises `owner` in the update
-  // allowlists any more; the create shapes still do. Expected, not a gap.
-  // rules-tests/project-membership.test.ts pins the refusal (O4, R2c).
-  if (field === 'owner') return uid;
+  if (field === 'owner') return c?.ownerOrthogonal ? uid : 'uid_previous_owner';
   if (field === 'members') return { [uid]: 'owner', [BOB]: 'editor' };
   const a = anon(c, field);
   if (a) return a.seed;
@@ -396,9 +390,7 @@ const SELF_ONLY_MEMBERS_ON_CREATE: ReadonlySet<string> = new Set([
  *   - on a create at a SELF_ONLY_MEMBERS_ON_CREATE collection, the creator
  *     alone: targetValue()'s map carries a second entry so that UPDATES
  *     genuinely change it, which those creates refuse;
- *   - on a Forecaster create, `{}` (A-01: a create may name nobody);
- *   - on an update, a role change only (A-01 Phase 2: a client update may
- *     never ADD a key), so the map still changes against seedValue()'s.
+ *   - on a Forecaster create, `{}` (A-01: a create may name nobody).
  */
 function writtenValue(
   c: AllowlistContract,
@@ -411,9 +403,6 @@ function writtenValue(
   }
   if (field === 'members' && op === 'create' && c.collection === 'spertforecaster_projects') {
     return {};
-  }
-  if (field === 'members' && op === 'update' && c.allowlist.includes('owner')) {
-    return { [uid]: 'owner', [BOB]: 'viewer' };
   }
   const a = anon(c, field);
   if (a) return a.written ?? a.target;
