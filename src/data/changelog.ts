@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.15.16',
+    date: 'December 5, 2026',
+    sections: [
+      {
+        heading: 'Home page',
+        items: [
+          'The Support tiles now run Help Center, Approval Kit, Want Training?, Contact Me. Contact Me moves to the end, where it covers anything the other three don’t.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.15',
     date: 'December 5, 2026',
     sections: [
