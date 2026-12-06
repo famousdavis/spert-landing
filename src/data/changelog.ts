@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.16.1',
+    date: 'December 5, 2026',
+    sections: [
+      {
+        heading: 'Privacy',
+        items: [
+          'A visit to an address that is not one of this site’s pages is now counted as /404. Before, the usage statistics recorded the mistyped address itself as the page’s route. Known pages are counted as before.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.16.0',
     date: 'December 5, 2026',
     sections: [
