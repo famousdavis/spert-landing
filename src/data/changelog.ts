@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.16.0',
+    date: 'December 5, 2026',
+    sections: [
+      {
+        heading: 'Privacy',
+        items: [
+          'Privacy Policy 1.5, effective December 6, 2026. A new Section 2.8 describes the usage statistics below, and Sections 1, 3, 4.6 and 7.7 now refer to it. Section 2.7 no longer lists the feature-request form, which was retired in 2.8.0. The Terms of Service are unchanged.',
+          'spertsuite.com now counts its visitors with Vercel Web Analytics: which pages are opened, where visitors came from, and their country and type of device. It sets no cookies and builds no profile of anyone, and a page’s address is sent without its query string. The SPERT® apps will add the same counting in their own releases.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.15.17',
     date: 'December 5, 2026',
     sections: [

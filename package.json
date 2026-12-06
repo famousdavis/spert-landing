@@ -1,6 +1,6 @@
 {
   "name": "spert-landing-page",
-  "version": "2.15.17",
+  "version": "2.16.0",
   "private": true,
   "engines": {
     "node": "24.x"
@@ -23,6 +23,7 @@
     "verify:sync": "node scripts/verify-sync.mjs"
   },
   "dependencies": {
+    "@vercel/analytics": "2.0.1",
     "next": "16.2.11",
     "react": "19.2.5",
     "react-dom": "19.2.5"
