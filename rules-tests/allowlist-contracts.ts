@@ -230,6 +230,11 @@ export interface AllowlistContract {
    * CORRECTED 2.15.1 (DASH26 R2c): twelve again. spert-cfd v0.21.0 writes
    * `projectPrefs`, so `spertcfd_settings` coincides once more, and
    * `myscrumbudget_projects` is again the one entry that does not.
+   *
+   * CORRECTED 2.16.2 (ACCT26 stage 4, R-a): eleven now. `spertscheduler_settings`
+   * is `false` too, ON PURPOSE: `projectOrder` is allowlisted ahead of
+   * Scheduler v0.93.0, which writes it, and R-b re-reads that entry once
+   * v0.93.0 is live - see that entry's `notes`.
    */
   coincides: boolean;
   /**
@@ -263,6 +268,12 @@ export interface AllowlistContract {
    * CORRECTED 2.15.1 (DASH26 R2c): twelve empty again. spert-cfd v0.21.0
    * writes `projectPrefs`, so `spertcfd_settings` carries nothing here and its
    * shape 4 skips; `myscrumbudget_projects`' is again the one that runs.
+   *
+   * CORRECTED 2.16.2 (ACCT26 stage 4, R-a): eleven empty. `spertscheduler_settings`
+   * carries `projectOrder` here, allowlisted ahead of Scheduler v0.93.0, and its
+   * shape 4 runs on `write` - the v0.92.3 document, shape 1 without
+   * `projectOrder`. The cases that can fail for that widening are in
+   * `spertscheduler-settings-project-order.test.ts`.
    */
   unionOnly: string[];
   /**
@@ -785,7 +796,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'myscrumbudget_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [858, 928],
+    lines: [877, 947],
     shape: 'project',
     allowlist: [
       'name', 'startDate', 'endDate',
@@ -854,7 +865,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertcfd_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [1023, 1046],
+    lines: [1042, 1065],
     shape: 'project',
     allowlist: [
       'name', 'owner', 'members',
@@ -891,7 +902,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertforecaster_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [739, 754],
+    lines: [758, 773],
     shape: 'project',
     // Exactly `keyof FirestoreProjectDoc` (types.ts). Every full write routes
     // through projectToFirestoreDoc, which emits these sixteen and nothing else;
@@ -971,7 +982,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertahp_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [1205, 1227],
+    lines: [1224, 1246],
     shape: 'project',
     // Exactly `keyof FirestoreModelDoc` (FirestoreAdapter.ts).
     allowlist: [
@@ -1036,8 +1047,10 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertscheduler_settings',
     sub: null,
     ops: ['write'],
-    lines: [667],
+    lines: [685],
     shape: 'selfOwned',
+    // `projectOrder` since 2.16.2 (ACCT26 stage 4, R-a), allowlisted AHEAD of
+    // the Scheduler release that writes it (v0.93.0). See `notes`.
     allowlist: [
       'defaultTrialCount', 'defaultDistributionType', 'defaultConfidenceLevel',
       'defaultActivityTarget', 'defaultProjectTarget', 'dateFormat',
@@ -1047,8 +1060,10 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
       'ganttViewMode', 'ganttShowToday', 'ganttShowCriticalPath',
       'ganttShowProjectName', 'ganttShowArrows', 'defaultHolidayCountry',
       'workDays', 'defaultParkinsonsLawEnabled', 'targetFinishGreenPct',
-      'targetFinishAmberPct', 'suppressLocalStorageWarning',
+      'targetFinishAmberPct', 'suppressLocalStorageWarning', 'projectOrder',
     ],
+    // Unchanged at 2.16.2: the deployed app is still v0.92.3, which never
+    // writes `projectOrder`. R-b re-reads this at v0.93.0.
     appMax: [
       'defaultTrialCount', 'defaultDistributionType', 'defaultConfidenceLevel',
       'defaultActivityTarget', 'defaultProjectTarget', 'dateFormat',
@@ -1067,8 +1082,11 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
       'defaultActivityTarget', 'defaultProjectTarget', 'dateFormat',
       'autoRunSimulation',
     ],
-    coincides: true,
-    unionOnly: [],
+    // FALSE ON PURPOSE from 2.16.2 until Scheduler v0.93.0 ships:
+    // `projectOrder` is allowlisted before Scheduler writes it. R-b, a landing
+    // patch after v0.93.0 is live, re-reads `appMax` and this entry.
+    coincides: false,
+    unionOnly: ['projectOrder'],
     clearable: [],
     ownerOrthogonal: false,
     source: 'spert-scheduler/src/domain/schemas/preferences.schema.ts:UserPreferencesSchema',
@@ -1084,7 +1102,22 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
       'every UserPreferencesSchema key appears in this allowlist: that proves ' +
       'SCHEMA-to-ALLOWLIST agreement, statically. The cases here prove the RULE ' +
       'BEHAVES - that a document carrying those keys is actually accepted by the ' +
-      'emulator, which a text scan of the rules file cannot show.',
+      'emulator, which a text scan of the rules file cannot show. ' +
+      'ALLOWLISTED AHEAD OF THE APP since landing 2.16.2 (ACCT26 stage 4, R-a): ' +
+      'projectOrder, a string[] of the person\'s account project ids, is allowed before ' +
+      'any Scheduler build writes it, so coincides is false and shape 4 runs (the v0.92.3 ' +
+      'document, shape 1 without projectOrder). The rule checks keys only. Scheduler ' +
+      'v0.93.0 writes it with arrayUnion, arrayRemove and a drag\'s whole array, each a ' +
+      'merge. Until v0.93.0 first writes projectOrder in production, a rollback strands no ' +
+      'one. After that, on a document holding it the old rule refuses every merge v0.93.0 ' +
+      'makes here; it accepts deleting the field, so a rollback works only after every ' +
+      'person\'s projectOrder is deleted, which forgets their order. Held by ' +
+      'spertscheduler-settings-project-order.test.ts. R-b, a landing patch once v0.93.0 is ' +
+      'live, re-reads this entry against its writes: appMax 23 keys (less theme, ' +
+      'suppressLocalStorageWarning and storeFullSimulationData, which v0.93.0 keeps per ' +
+      'device; plus projectOrder), unionOnly those three, appMin [\'projectOrder\'] from ' +
+      'the arrayUnion create path, and clearable the four optional keys, which needs ' +
+      'shape 5 taught about write sites.',
   },
   {
     key: 'spertcfd_settings',
@@ -1092,7 +1125,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertcfd_settings',
     sub: null,
     ops: ['write'],
-    lines: [1117],
+    lines: [1136],
     shape: 'selfOwned',
     // `projectPrefs` since 2.14.3 (DASH26 R2a), allowlisted AHEAD of the CFD
     // release that writes it; written since spert-cfd v0.21.0. See `notes`.
@@ -1168,7 +1201,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'users',
     sub: null,
     ops: ['write'],
-    lines: [1352],
+    lines: [1371],
     shape: 'selfOwned',
     allowlist: ['acceptedAt', 'tosVersion', 'privacyPolicyVersion', 'appId', 'authProvider'],
     appMax: ['acceptedAt', 'tosVersion', 'privacyPolicyVersion', 'authProvider', 'appId'],
@@ -1202,7 +1235,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['create'],
-    lines: [1400],
+    lines: [1419],
     shape: 'anonymous',
     allowlist: [
       'createdAt', 'lastActiveAt', 'expiresAt', 'browserConnectedAt',
@@ -1247,7 +1280,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['update'],
-    lines: [1424],
+    lines: [1443],
     shape: 'anonymous',
     allowlist: [
       'browserConnectedAt', 'lastActiveAt', 'expiresAt',

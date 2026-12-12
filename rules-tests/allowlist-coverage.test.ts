@@ -64,6 +64,12 @@
  *      CORRECTED 2.15.1 (DASH26 R2c): twelve skip again. spert-cfd v0.21.0
  *      writes `projectPrefs`, so `spertcfd_settings` coincides and its shape 4
  *      skips; `myscrumbudget_projects` is again the one site where it runs.
+ *
+ *      CORRECTED 2.16.2 (ACCT26 stage 4, R-a): eleven skip. `spertscheduler_settings`
+ *      allowlists `projectOrder` ahead of Scheduler v0.93.0, which writes it,
+ *      so its shape 4 runs too, on `write`: the v0.92.3 document, every key but
+ *      `projectOrder`. The cases that can fail for that widening are in
+ *      `spertscheduler-settings-project-order.test.ts`.
  *   5. ALLOWED - `deleteField()` removal, wherever a site declares `clearable`.
  *      Shapes 1, 2 and 4 all build plain documents, so none of them exercises a
  *      REMOVAL, and both apps make them: Forecaster writes deleteField()
