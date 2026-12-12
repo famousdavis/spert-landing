@@ -660,6 +660,24 @@ service cloud.firestore {
     // v0.22.2 security fix (L2): added hasOnly() to prevent arbitrary field writes
     // v0.28.0: added targetFinishGreenPct, targetFinishAmberPct
     // v0.34.7: added suppressLocalStorageWarning
+    //
+    // v2.16.2 (ACCT26 stage 4, R-a): `projectOrder` joins the allowlist
+    // BEFORE any Scheduler build writes it. Scheduler v0.93.0 keeps a
+    // person's project order here: a string[] of their account project ids,
+    // written as `setDoc(..., { merge: true })` - an arrayUnion append (a
+    // create, clone, sample or import), an arrayRemove (a delete or Leave),
+    // and a drag's whole array. KEYS ONLY, as for every other key here: the
+    // value is not checked, and the app sanitises it on read. v0.92.x's
+    // whole-document write (no merge, no `projectOrder`) is still accepted.
+    //
+    // ROLLBACK. Until `projectOrder` is first written in production, removing
+    // it strands no one. After that, on a document holding it the old rule
+    // refuses every merge Scheduler v0.93.0 makes here (the order's and the
+    // settings' alike), since `keys()` judges the whole document after the
+    // write. Deleting the field is accepted by the old rule, so a rollback
+    // works only after every person's `projectOrder` is deleted, which
+    // forgets their order. Held by
+    // rules-tests/spertscheduler-settings-project-order.test.ts.
     match /spertscheduler_settings/{userId} {
       allow read: if isAuth() && request.auth.uid == userId;
       allow write: if isAuth()
@@ -689,7 +707,8 @@ service cloud.firestore {
                      'defaultParkinsonsLawEnabled',
                      'targetFinishGreenPct',
                      'targetFinishAmberPct',
-                     'suppressLocalStorageWarning'
+                     'suppressLocalStorageWarning',
+                     'projectOrder'
                    ]);
     }
     // ── SPERT Forecaster ─────────────────────────────────────
