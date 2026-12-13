@@ -47,9 +47,11 @@
  *
  * WHAT `source` NAMES IS NOT UNIFORM, and this header used to say it was
  * ("the exact function"). Most entries do name a function; `spertahp_projects`
- * names a TypeScript interface, `spertscheduler_settings` a Zod schema,
- * `spertforecaster_projects` a key-set constant, and four name more than one
- * function. Read the string rather than a rule about the strings. The `appMin`
+ * names a TypeScript interface, `spertforecaster_projects` a key-set constant,
+ * and five name more than one function. (CORRECTED 2.16.3, ACCT26 R-b:
+ * `spertscheduler_settings` named a Zod schema, and four named more than one
+ * function, until R-b re-read that entry at its five writers.) Read the string
+ * rather than a rule about the strings. The `appMin`
  * counterpart is `minSource`, which is not uniform either and says so per
  * entry.
  *
@@ -235,6 +237,12 @@ export interface AllowlistContract {
    * is `false` too, ON PURPOSE: `projectOrder` is allowlisted ahead of
    * Scheduler v0.93.0, which writes it, and R-b re-reads that entry once
    * v0.93.0 is live - see that entry's `notes`.
+   *
+   * CORRECTED 2.16.3 (ACCT26 stage 4, R-b): still eleven, and
+   * `spertscheduler_settings` still `false`, for a different reason. v0.93.0
+   * writes `projectOrder`, but keeps `theme`, `suppressLocalStorageWarning`
+   * and `storeFullSimulationData` per device and never writes them here; they
+   * stay allowlisted for v0.92.x's whole-document write.
    */
   coincides: boolean;
   /**
@@ -274,6 +282,12 @@ export interface AllowlistContract {
    * shape 4 runs on `write` - the v0.92.3 document, shape 1 without
    * `projectOrder`. The cases that can fail for that widening are in
    * `spertscheduler-settings-project-order.test.ts`.
+   *
+   * CORRECTED 2.16.3 (ACCT26 stage 4, R-b): still eleven empty.
+   * `spertscheduler_settings` now carries the three per-device keys
+   * (`theme`, `suppressLocalStorageWarning`, `storeFullSimulationData`), which
+   * Scheduler v0.93.0 never writes here, instead of `projectOrder`, which it
+   * does. Its shape 4 still runs: the 23 keys v0.93.0 writes.
    */
   unionOnly: string[];
   /**
@@ -796,7 +810,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'myscrumbudget_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [877, 947],
+    lines: [881, 951],
     shape: 'project',
     allowlist: [
       'name', 'startDate', 'endDate',
@@ -865,7 +879,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertcfd_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [1042, 1065],
+    lines: [1046, 1069],
     shape: 'project',
     allowlist: [
       'name', 'owner', 'members',
@@ -902,7 +916,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertforecaster_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [758, 773],
+    lines: [762, 777],
     shape: 'project',
     // Exactly `keyof FirestoreProjectDoc` (types.ts). Every full write routes
     // through projectToFirestoreDoc, which emits these sixteen and nothing else;
@@ -982,7 +996,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertahp_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [1224, 1246],
+    lines: [1228, 1250],
     shape: 'project',
     // Exactly `keyof FirestoreModelDoc` (FirestoreAdapter.ts).
     allowlist: [
@@ -1047,10 +1061,10 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertscheduler_settings',
     sub: null,
     ops: ['write'],
-    lines: [685],
+    lines: [689],
     shape: 'selfOwned',
-    // `projectOrder` since 2.16.2 (ACCT26 stage 4, R-a), allowlisted AHEAD of
-    // the Scheduler release that writes it (v0.93.0). See `notes`.
+    // `projectOrder` since 2.16.2 (ACCT26 stage 4, R-a), allowlisted ahead of
+    // Scheduler v0.93.0; written since v0.93.0. See `notes`.
     allowlist: [
       'defaultTrialCount', 'defaultDistributionType', 'defaultConfidenceLevel',
       'defaultActivityTarget', 'defaultProjectTarget', 'dateFormat',
@@ -1062,39 +1076,74 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
       'workDays', 'defaultParkinsonsLawEnabled', 'targetFinishGreenPct',
       'targetFinishAmberPct', 'suppressLocalStorageWarning', 'projectOrder',
     ],
-    // Unchanged at 2.16.2: the deployed app is still v0.92.3, which never
-    // writes `projectOrder`. R-b re-reads this at v0.93.0.
+    // Re-read at the stamp below (2.16.3, ACCT26 stage 4, R-b). v0.93.0 writes
+    // this document only in firestore-settings.ts, five ways, each
+    // `setDoc(..., { merge: true })`: mergeSettings (the account keys a person
+    // changed, from the preferences store's updatePreferences - an import's
+    // preferences included - and from the deprecated savePreferences wrapper,
+    // which now merges), resetSettings (Reset), appendProjectOrder (arrayUnion),
+    // removeFromProjectOrder (arrayRemove) and writeProjectOrder (a drag's
+    // whole array). Neither settings writer sends a per-device key (`theme`,
+    // `suppressLocalStorageWarning`, `storeFullSimulationData`: PER_DEVICE_KEYS,
+    // ruling 49, E7), so this is the 22 account keys of UserPreferencesSchema
+    // plus `projectOrder`: 23. The whole-document write is retired. Until 2.16.3
+    // this held v0.92.3's 25 keys and no `projectOrder`.
     appMax: [
       'defaultTrialCount', 'defaultDistributionType', 'defaultConfidenceLevel',
       'defaultActivityTarget', 'defaultProjectTarget', 'dateFormat',
-      'autoRunSimulation', 'theme', 'storeFullSimulationData',
+      'autoRunSimulation',
       'defaultHeuristicEnabled', 'defaultHeuristicMinPercent',
       'defaultHeuristicMaxPercent', 'defaultDependencyMode',
       'defaultParkinsonsLawEnabled', 'globalCalendar', 'ganttViewMode',
       'ganttShowToday', 'ganttShowCriticalPath', 'ganttShowProjectName',
       'ganttShowArrows', 'defaultHolidayCountry', 'workDays',
       'targetFinishGreenPct', 'targetFinishAmberPct',
-      'suppressLocalStorageWarning',
+      'projectOrder',
     ],
-    // The seven keys NOT marked `.optional()` on UserPreferencesSchema.
-    appMin: [
-      'defaultTrialCount', 'defaultDistributionType', 'defaultConfidenceLevel',
-      'defaultActivityTarget', 'defaultProjectTarget', 'dateFormat',
-      'autoRunSimulation',
-    ],
-    // FALSE ON PURPOSE from 2.16.2 until Scheduler v0.93.0 ships:
-    // `projectOrder` is allowlisted before Scheduler writes it. R-b, a landing
-    // patch after v0.93.0 is live, re-reads `appMax` and this entry.
+    // ONE key. Every v0.93.0 write is a merge, so any of the five can CREATE
+    // the document, and the smallest carries one key: an order write, or a
+    // one-setting merge. Anchored, as CFD's entry is, at the create path's
+    // arrayUnion append (see `minSource`). Until 2.16.3 this was the seven keys
+    // not marked `.optional()` on UserPreferencesSchema, the floor of v0.92.x's
+    // whole-document write, which v0.93.0 no longer makes.
+    appMin: ['projectOrder'],
+    // FALSE ON PURPOSE, for a new reason since 2.16.3 (R-b). From 2.16.2 it was
+    // `projectOrder`, allowlisted before v0.93.0 wrote it. Now it is the three
+    // per-device keys: v0.93.0 never writes them here, but v0.92.x's
+    // whole-document write carries all three and stored documents still hold
+    // them. They stay allowlisted: under `keys()`, dropping one refuses every
+    // v0.92.x save and every v0.93.0 merge onto a document that still holds it.
     coincides: false,
-    unionOnly: ['projectOrder'],
-    clearable: [],
+    unionOnly: ['theme', 'storeFullSimulationData', 'suppressLocalStorageWarning'],
+    // resetSettings (firestore-settings.ts) clears RESET_DELETED_KEYS with
+    // `deleteField()`, in the same merge as the defaults. mergeSettings would
+    // clear a key whose changed value is `undefined`, but no v0.93.0 caller
+    // sends one: every updatePreferences call passes a value, and an import's
+    // preferences come from JSON through validatePreferences. Shape 5 runs on
+    // this `write` site since 2.16.3. Empty until then.
+    clearable: [
+      'globalCalendar', 'defaultHolidayCountry',
+      'targetFinishGreenPct', 'targetFinishAmberPct',
+    ],
     ownerOrthogonal: false,
-    source: 'spert-scheduler/src/domain/schemas/preferences.schema.ts:UserPreferencesSchema',
+    source:
+      'spert-scheduler/src/infrastructure/firebase/firestore-settings.ts:mergeSettings / ' +
+      'spert-scheduler/src/infrastructure/firebase/firestore-settings.ts:resetSettings / ' +
+      'spert-scheduler/src/infrastructure/firebase/firestore-settings.ts:appendProjectOrder / ' +
+      'spert-scheduler/src/infrastructure/firebase/firestore-settings.ts:removeFromProjectOrder / ' +
+      'spert-scheduler/src/infrastructure/firebase/firestore-settings.ts:writeProjectOrder ' +
+      '(keys: spert-scheduler/src/domain/schemas/preferences.schema.ts:UserPreferencesSchema less ' +
+      'spert-scheduler/src/infrastructure/persistence/preferences-repository.ts:PER_DEVICE_KEYS)',
+    // Until 2.16.3 this named UserPreferencesSchema (the keys not marked
+    // .optional()), v0.92.x's whole-document floor.
     minSource:
-      'spert-scheduler/src/domain/schemas/preferences.schema.ts:' +
-      'UserPreferencesSchema (the keys not marked .optional())',
-    sourceVersion: 'spert-scheduler v0.64.4',
-    sourceCommit: 'ee43bec',
+      'spert-scheduler/src/infrastructure/firebase/firestore-settings.ts:appendProjectOrder ' +
+      '(the arrayUnion append, one key, from the create path)',
+    // Re-read at 201734c - 201734c0d26e980fe91551a0f8a1ff828b3dc7d6, the squash
+    // commit of spert-scheduler v0.93.0 on its main (PR #498). Until 2.16.3 this
+    // named ee43bec (v0.64.4), though 2.16.2's comments described v0.92.3.
+    sourceVersion: 'spert-scheduler v0.93.0',
+    sourceCommit: '201734c',
     notes:
       'ALSO pinned app-side, and the two checks are COMPLEMENTARY - do not delete ' +
       'either as redundant. spert-scheduler/src/infrastructure/persistence/' +
@@ -1103,21 +1152,20 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
       'SCHEMA-to-ALLOWLIST agreement, statically. The cases here prove the RULE ' +
       'BEHAVES - that a document carrying those keys is actually accepted by the ' +
       'emulator, which a text scan of the rules file cannot show. ' +
-      'ALLOWLISTED AHEAD OF THE APP since landing 2.16.2 (ACCT26 stage 4, R-a): ' +
-      'projectOrder, a string[] of the person\'s account project ids, is allowed before ' +
-      'any Scheduler build writes it, so coincides is false and shape 4 runs (the v0.92.3 ' +
-      'document, shape 1 without projectOrder). The rule checks keys only. Scheduler ' +
-      'v0.93.0 writes it with arrayUnion, arrayRemove and a drag\'s whole array, each a ' +
-      'merge. Until v0.93.0 first writes projectOrder in production, a rollback strands no ' +
-      'one. After that, on a document holding it the old rule refuses every merge v0.93.0 ' +
-      'makes here; it accepts deleting the field, so a rollback works only after every ' +
-      'person\'s projectOrder is deleted, which forgets their order. Held by ' +
-      'spertscheduler-settings-project-order.test.ts. R-b, a landing patch once v0.93.0 is ' +
-      'live, re-reads this entry against its writes: appMax 23 keys (less theme, ' +
-      'suppressLocalStorageWarning and storeFullSimulationData, which v0.93.0 keeps per ' +
-      'device; plus projectOrder), unionOnly those three, appMin [\'projectOrder\'] from ' +
-      'the arrayUnion create path, and clearable the four optional keys, which needs ' +
-      'shape 5 taught about write sites.',
+      'projectOrder, a string[] of the person\'s account project ids, was allowlisted ' +
+      'ahead of the app in landing 2.16.2 (ACCT26 stage 4, R-a); 2.16.3 (R-b) re-read this ' +
+      'entry at Scheduler v0.93.0, the first release that writes it, with arrayUnion, ' +
+      'arrayRemove and a drag\'s whole array, each a merge. v0.93.0 keeps theme, ' +
+      'suppressLocalStorageWarning and storeFullSimulationData per device and never writes ' +
+      'them here, so coincides stays false and shape 4 runs (the 23 keys v0.93.0 writes); ' +
+      'the three stay allowlisted for v0.92.x\'s whole-document write and the documents that ' +
+      'hold them. The rule checks keys only. ROLLBACK: on a document holding projectOrder the ' +
+      'old rule refuses every merge v0.93.0 makes here; it accepts deleting the field, so a ' +
+      'rule rollback works only after every person\'s projectOrder is deleted, which forgets ' +
+      'their order. Rolling Scheduler back to v0.92.x first strands no one: its whole-document ' +
+      'set is accepted under either rule and erases that person\'s projectOrder at their next ' +
+      'save. Held by spertscheduler-settings-project-order.test.ts, whose cases do not read ' +
+      'this register.',
   },
   {
     key: 'spertcfd_settings',
@@ -1125,7 +1173,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertcfd_settings',
     sub: null,
     ops: ['write'],
-    lines: [1136],
+    lines: [1140],
     shape: 'selfOwned',
     // `projectPrefs` since 2.14.3 (DASH26 R2a), allowlisted AHEAD of the CFD
     // release that writes it; written since spert-cfd v0.21.0. See `notes`.
@@ -1156,11 +1204,12 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     unionOnly: [],
     // CFD does clear with `deleteField()` here since v0.21.0, but NESTED, one
     // `projectPrefs.<projectId>.<field>` at a time, which this cell's two forms
-    // (a top-level name, or the `members.<editor>` token) cannot express, and
-    // shape 5 runs only for `update` ops while this site's op is `write` (see
-    // the self-check on clearable paths in `allowlist-coverage.test.ts`). The
+    // (a top-level name, or the `members.<editor>` token) cannot express. The
     // nested removal is held by spertcfd-settings-project-prefs.test.ts ("R2's
     // nested deleteField()") instead. No top-level removal path exists.
+    // (CORRECTED 2.16.3, ACCT26 R-b: this also said shape 5 ran only for
+    // `update` ops; since 2.16.3 it runs on `write` sites too, so a top-level
+    // path recorded here would now get its case.)
     clearable: [],
     ownerOrthogonal: false,
     source:
@@ -1201,7 +1250,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'users',
     sub: null,
     ops: ['write'],
-    lines: [1371],
+    lines: [1375],
     shape: 'selfOwned',
     allowlist: ['acceptedAt', 'tosVersion', 'privacyPolicyVersion', 'appId', 'authProvider'],
     appMax: ['acceptedAt', 'tosVersion', 'privacyPolicyVersion', 'authProvider', 'appId'],
@@ -1235,7 +1284,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['create'],
-    lines: [1419],
+    lines: [1423],
     shape: 'anonymous',
     allowlist: [
       'createdAt', 'lastActiveAt', 'expiresAt', 'browserConnectedAt',
@@ -1280,7 +1329,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['update'],
-    lines: [1443],
+    lines: [1447],
     shape: 'anonymous',
     allowlist: [
       'browserConnectedAt', 'lastActiveAt', 'expiresAt',

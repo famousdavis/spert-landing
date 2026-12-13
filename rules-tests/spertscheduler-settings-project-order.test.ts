@@ -14,8 +14,10 @@
  * of their account project ids. 2.16.2 adds the key to the rule's allowlist
  * before any Scheduler build writes it. The rule checks KEYS ONLY.
  *
- * The register (`allowlist-contracts.ts`) records `projectOrder` as a key no
- * app writes (`unionOnly`) until R-b re-reads it at v0.93.0. The generated
+ * The register (`allowlist-contracts.ts`) recorded `projectOrder` as a key no
+ * app writes (`unionOnly`) until 2.16.3 (R-b) re-read the entry at v0.93.0;
+ * it is in `appMax` now, and `unionOnly` holds the three per-device keys
+ * v0.93.0 never writes here. Either way, the generated
  * cases in `allowlist-coverage.test.ts` follow the register, so they would
  * go on passing if the key left the rule and the register together. These
  * cases do not read the register. They write what v0.93.0 writes, as it
@@ -23,14 +25,21 @@
  * says (CFD's `spertcfd-settings-project-prefs.test.ts` pattern).
  *
  * THE WRITES (Scheduler's design, ACCT26 SCH Step 1c section 3.6 and 3.9,
- * with Step 1f section 3 and errata E2). Every v0.93.0 write here is
- * `setDoc(settingsRef, {...}, { merge: true })`:
+ * with Step 1f section 3 and errata E2; re-read in 2.16.3 against v0.93.0 as
+ * shipped, spert-scheduler 201734c, its firestore-settings.ts). Every v0.93.0
+ * write here is `setDoc(settingsRef, {...}, { merge: true })`:
  *   - a create, clone, sample or import:   `{ projectOrder: arrayUnion(id) }`
+ *                                          (appendProjectOrder)
  *   - a delete or Leave:                   `{ projectOrder: arrayRemove(id) }`
+ *                                          (removeFromProjectOrder)
  *   - a drag:                              `{ projectOrder: <whole array> }`
- *   - a setting changed:                   `{ <that key>: value }`
- *   - Reset, for each optional key absent from the defaults:
- *                                          `{ <key>: deleteField() }`
+ *                                          (writeProjectOrder)
+ *   - a setting changed:                   `{ <that key>: value }` (mergeSettings)
+ *   - Reset, ONE write (resetSettings):    the defaults of the 18 account keys
+ *                                          that have one, and `deleteField()` of
+ *                                          the four optional keys that do not
+ * Each of Reset's four deletions also runs alone, as R-a wrote them; Reset as
+ * one write was added in 2.16.3 (review finding A-03).
  * And v0.92.x (deployed today, still open in other tabs after v0.93.0 ships)
  * writes the WHOLE document, `setDoc(ref, prefs)` with no merge, carrying
  * `theme`, `suppressLocalStorageWarning` and `storeFullSimulationData` (E2:
@@ -141,6 +150,32 @@ const V092_SETTINGS: Doc = {
   suppressLocalStorageWarning: false,
 };
 
+/**
+ * What v0.93.0's Reset merges: `DEFAULT_USER_PREFERENCES` (spert-scheduler
+ * 201734c, its types.ts) less the three per-device keys, which resetSettings
+ * never sends. The four optional keys have no default; Reset deletes them.
+ */
+const RESET_VALUES: Doc = {
+  defaultTrialCount: 10000,
+  defaultDistributionType: 'triangular',
+  defaultConfidenceLevel: 'mediumConfidence',
+  defaultActivityTarget: 0.5,
+  defaultProjectTarget: 0.95,
+  dateFormat: 'MM/DD/YYYY',
+  autoRunSimulation: false,
+  defaultHeuristicEnabled: false,
+  defaultHeuristicMinPercent: 75,
+  defaultHeuristicMaxPercent: 200,
+  defaultDependencyMode: false,
+  defaultParkinsonsLawEnabled: true,
+  ganttViewMode: 'deterministic',
+  ganttShowToday: true,
+  ganttShowCriticalPath: true,
+  ganttShowProjectName: false,
+  ganttShowArrows: true,
+  workDays: [1, 2, 3, 4, 5],
+};
+
 /** What a v0.92.x tab writes next: the same keys, some values changed. */
 const V092_NEXT_WRITE: Doc = {
   ...V092_SETTINGS,
@@ -219,6 +254,25 @@ const FORMS: readonly Form[] = [
     }),
   ),
   {
+    name: "v0.93.0's Reset as ONE write (the defaults, and deleteField() of the four optional keys)",
+    appliesTo: always,
+    write: (ref, extra = {}) =>
+      merge(
+        ref,
+        {
+          ...RESET_VALUES,
+          ...Object.fromEntries(OPTIONAL_KEYS.map((key) => [key, deleteField()])),
+        },
+        extra,
+      ),
+    // A merge: per-device keys and a held projectOrder stay as they are.
+    expected: (seed) => {
+      const rest = { ...(seed ?? {}) };
+      for (const key of OPTIONAL_KEYS) delete rest[key];
+      return { ...rest, ...RESET_VALUES };
+    },
+  },
+  {
     name: "v0.92.x's whole-document write (no merge; theme, suppressLocalStorageWarning, storeFullSimulationData)",
     appliesTo: always,
     write: (ref, extra = {}) => setDoc(ref, { ...V092_NEXT_WRITE, ...extra }),
@@ -295,6 +349,14 @@ describe('harness self-check', () => {
     expect(Object.keys(V092_NEXT_WRITE).sort()).toStrictEqual(Object.keys(V092_SETTINGS).sort());
   });
 
+  it("Reset's values are the 18 account keys with a default: the 25 less the per-device and optional keys", () => {
+    const expectedKeys = Object.keys(V092_SETTINGS).filter(
+      (key) => !PER_DEVICE_KEYS.includes(key) && !(OPTIONAL_KEYS as readonly string[]).includes(key),
+    );
+    expect(Object.keys(RESET_VALUES).sort()).toStrictEqual(expectedKeys.sort());
+    expect(Object.keys(RESET_VALUES)).toHaveLength(18);
+  });
+
   it('every form that runs on a seed changes it, and every seed carries guard cases', () => {
     for (const seed of SEEDS) {
       const runs = FORMS.filter((f) => f.appliesTo(seed.data));
@@ -349,8 +411,8 @@ describe('spertscheduler_settings: the first write, onto a document that does no
     (f) => f.appliesTo({}) && !f.name.startsWith("v0.92.x's"),
   );
 
-  it('harness self-check: the first-write forms are the three order writes and the one-setting merge', () => {
-    expect(FIRST).toHaveLength(4);
+  it('harness self-check: the first-write forms are the three order writes, the one-setting merge and Reset', () => {
+    expect(FIRST).toHaveLength(5);
   });
 
   for (const form of FIRST) {
@@ -374,22 +436,34 @@ describe('spertscheduler_settings: the first write, onto a document that does no
 });
 
 describe('spertscheduler_settings: the named near-miss keys are refused', () => {
+  // On SEEDS[0], which holds no `projectOrder`, and paired with the one-setting
+  // merge, which writes none, so the near-miss key is the ONLY key in the
+  // resulting document the allowlist might refuse: each case is refused for
+  // its own key, or not at all. Until 2.16.3 both blocks seeded SEEDS[1] and
+  // paired the arrayUnion append, so a rule that had lost `projectOrder` (or
+  // misspelt it `projectOrders`) still refused them, for `projectOrder` -
+  // review finding A-08.
+  const seed = SEEDS[0];
   beforeEach(async () => {
-    await seedAlice(SEEDS[1].data);
+    await seedAlice(seed.data);
   });
 
-  const append = FORMS[0];
+  const setting = FORMS.find((f) => f.name === "v0.93.0's merge of one setting")!;
+  it('harness self-check: the seed and the paired write carry no projectOrder', () => {
+    expect(setting, 'the one-setting merge form').toBeDefined();
+    expect(seed.data).not.toHaveProperty('projectOrder');
+    expect(setting.expected(seed.data)).not.toHaveProperty('projectOrder');
+  });
+
   for (const key of NEAR_MISSES) {
-    it(`DENIED: ${append.name}, plus a top-level \`${key}\``, async () => {
-      await assertFails(append.write(doc(dbAs(ALICE), COL, ALICE), { [key]: ['p1'] }));
-      expect(await stored(ALICE), 'a denial leaves the document alone').toStrictEqual(
-        SEEDS[1].data,
-      );
+    it(`DENIED: ${setting.name}, plus a top-level \`${key}\``, async () => {
+      await assertFails(setting.write(doc(dbAs(ALICE), COL, ALICE), { [key]: ['p1'] }));
+      expect(await stored(ALICE), 'a denial leaves the document alone').toStrictEqual(seed.data);
     });
 
     it(`DENIED: \`${key}\` written alone`, async () => {
       await assertFails(setDoc(doc(dbAs(ALICE), COL, ALICE), { [key]: ['p1'] }, { merge: true }));
-      expect(await stored(ALICE)).toStrictEqual(SEEDS[1].data);
+      expect(await stored(ALICE)).toStrictEqual(seed.data);
     });
   }
 });
