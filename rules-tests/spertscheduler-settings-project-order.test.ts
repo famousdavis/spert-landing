@@ -593,4 +593,14 @@ describe('spertscheduler_settings: the rule text is pinned', () => {
     expect(entry, 'spertscheduler_settings register entry present').toBeDefined();
     expect([...entry!.allowlist].sort()).toStrictEqual([...PINNED_KEYS].sort());
   });
+
+  // Since 2.16.3 (R-b). The generated shape 5 case for this site exists only
+  // while the register declares the removals, and emptying `clearable` passes
+  // every generated self-check (they compare the register with itself). This
+  // holds it to the four keys v0.93.0's Reset deletes.
+  it("the register's clearable is the four keys Reset deletes, so shape 5 runs for each", () => {
+    const entry = ALLOWLIST_CONTRACTS.find((c) => c.key === 'spertscheduler_settings');
+    expect(entry, 'spertscheduler_settings register entry present').toBeDefined();
+    expect([...entry!.clearable].sort()).toStrictEqual([...OPTIONAL_KEYS].sort());
+  });
 });
