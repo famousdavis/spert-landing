@@ -85,11 +85,14 @@
  *      permitted a no-op cannot pass it.
  *
  *      SINCE 2.16.3 (ACCT26 stage 4, R-b) IT RUNS ON `write` SITES TOO. Their
- *      `allow write` covers updates, and the apps clear there with
- *      `setDoc(ref, { key: deleteField() }, { merge: true })` onto the person's
- *      existing document - Scheduler v0.93.0's Reset - so that is the call the
- *      case makes. `shape5Op()` decides which op a site's case runs on, and
- *      the generator and the gate below both read it.
+ *      `allow write` covers updates, and Scheduler v0.93.0 clears there: its
+ *      Reset is ONE combined merge, the defaults plus `deleteField()` of its
+ *      four optional keys, onto the person's existing document. The generated
+ *      case is narrower - a one-key `setDoc(ref, { key: deleteField() },
+ *      { merge: true })` per clearable path; the combined Reset is a case of
+ *      its own in `spertscheduler-settings-project-order.test.ts`.
+ *      `shape5Op()` decides which op a site's case runs on, and the generator
+ *      and the gate below both read it.
  *
  * Plus, per site: a non-member (or wrong-user) is refused. Widening a field
  * list must never widen access.
@@ -651,8 +654,11 @@ describe.each(ALLOWLIST_CONTRACTS)('$key ($path)', (c) => {
       // Boundary: this covers `members.*` and top-level paths. A future nested
       // clearable path into some other map would meet a string-typed seed and
       // pass vacuously. No such path exists today. (Top-level paths were
-      // skipped here until 2.16.3, when `spertscheduler_settings` declared four;
-      // the seed holds every allowlisted key, so each is present to remove.)
+      // skipped here until 2.16.3, though `spertforecaster_projects` already
+      // declared four - `sprintCadenceWeeks`, `projectStartDate`,
+      // `projectFinishDate`, `firstSprintStartDate` - and 2.16.3 added
+      // `spertscheduler_settings`' four. The seed holds every allowlisted key,
+      // so each is present to remove.)
       for (const path of c.clearable) {
         const field = path.replace('<editor>', BOB);
         const [top, nested] = field.split('.');

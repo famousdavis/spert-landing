@@ -41,9 +41,14 @@
  * Each of Reset's four deletions also runs alone, as R-a wrote them; Reset as
  * one write was added in 2.16.3 (review finding A-03).
  * And v0.92.x (deployed today, still open in other tabs after v0.93.0 ships)
- * writes the WHOLE document, `setDoc(ref, prefs)` with no merge, carrying
- * `theme`, `suppressLocalStorageWarning` and `storeFullSimulationData` (E2:
- * shape 1, a full document, not shape 4).
+ * saves settings as the WHOLE document, `setDoc(ref, prefs)` with no merge,
+ * carrying `theme`, `suppressLocalStorageWarning` and `storeFullSimulationData`
+ * (E2: shape 1, a full document, not shape 4). It also MERGES the same keys
+ * in migrateLocalToCloud's settings step (spert-scheduler 7e7de54, v0.92.3,
+ * its firestore-migration.ts): the "v0.92.x's migration merge" form below.
+ * This rule accepts it on every seed; the old one refuses it on a document
+ * holding `projectOrder`, so those cases are GUARD (added in R-b's review,
+ * B-01; the R-a text said whole-document only).
  *
  * WHICH CASES CAN FAIL FOR A REVERT OF 2.16.2
  * -------------------------------------------
@@ -271,6 +276,13 @@ const FORMS: readonly Form[] = [
       for (const key of OPTIONAL_KEYS) delete rest[key];
       return { ...rest, ...RESET_VALUES };
     },
+  },
+  {
+    name: "v0.92.x's migration merge (migrateLocalToCloud: every setting, the per-device keys included, merged)",
+    appliesTo: always,
+    write: (ref, extra = {}) => merge(ref, V092_NEXT_WRITE, extra),
+    // A merge: a held projectOrder stays, so on such a document the old rule refuses it.
+    expected: (seed) => ({ ...(seed ?? {}), ...V092_NEXT_WRITE }),
   },
   {
     name: "v0.92.x's whole-document write (no merge; theme, suppressLocalStorageWarning, storeFullSimulationData)",
@@ -602,5 +614,25 @@ describe('spertscheduler_settings: the rule text is pinned', () => {
     const entry = ALLOWLIST_CONTRACTS.find((c) => c.key === 'spertscheduler_settings');
     expect(entry, 'spertscheduler_settings register entry present').toBeDefined();
     expect([...entry!.clearable].sort()).toStrictEqual([...OPTIONAL_KEYS].sort());
+  });
+
+  // B-02 (R-b's review): the register's re-read at v0.93.0, pinned. The
+  // generated self-checks compare the register with itself, so R-a's values
+  // (v0.92.3's 25 keys, `unionOnly: ['projectOrder']`, seven required keys)
+  // restored together would pass them all. These hold each cell to what
+  // v0.93.0 writes: the pinned schema keys less the per-device ones, plus
+  // `projectOrder`.
+  it("the register's appMax, unionOnly and appMin are v0.93.0's: schema keys less per-device, plus projectOrder", () => {
+    const entry = ALLOWLIST_CONTRACTS.find((c) => c.key === 'spertscheduler_settings');
+    expect(entry, 'spertscheduler_settings register entry present').toBeDefined();
+    const schemaKeys = PINNED_KEYS.filter((k) => k !== 'projectOrder');
+    expect([...schemaKeys].sort(), 'the pinned schema keys are the v0.92.3 document').toStrictEqual(
+      Object.keys(V092_SETTINGS).sort(),
+    );
+    const v093 = [...schemaKeys.filter((k) => !PER_DEVICE_KEYS.includes(k)), 'projectOrder'];
+    expect(v093).toHaveLength(23);
+    expect([...entry!.appMax].sort(), 'appMax').toStrictEqual(v093.sort());
+    expect([...entry!.unionOnly].sort(), 'unionOnly').toStrictEqual([...PER_DEVICE_KEYS].sort());
+    expect(entry!.appMin, 'appMin').toStrictEqual(['projectOrder']);
   });
 });

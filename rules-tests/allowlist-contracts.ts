@@ -810,7 +810,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'myscrumbudget_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [881, 951],
+    lines: [884, 954],
     shape: 'project',
     allowlist: [
       'name', 'startDate', 'endDate',
@@ -879,7 +879,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertcfd_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [1046, 1069],
+    lines: [1049, 1072],
     shape: 'project',
     allowlist: [
       'name', 'owner', 'members',
@@ -916,7 +916,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertforecaster_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [762, 777],
+    lines: [765, 780],
     shape: 'project',
     // Exactly `keyof FirestoreProjectDoc` (types.ts). Every full write routes
     // through projectToFirestoreDoc, which emits these sixteen and nothing else;
@@ -996,7 +996,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertahp_projects',
     sub: null,
     ops: ['create', 'update'],
-    lines: [1228, 1250],
+    lines: [1231, 1253],
     shape: 'project',
     // Exactly `keyof FirestoreModelDoc` (FirestoreAdapter.ts).
     allowlist: [
@@ -1061,7 +1061,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertscheduler_settings',
     sub: null,
     ops: ['write'],
-    lines: [689],
+    lines: [692],
     shape: 'selfOwned',
     // `projectOrder` since 2.16.2 (ACCT26 stage 4, R-a), allowlisted ahead of
     // Scheduler v0.93.0; written since v0.93.0. See `notes`.
@@ -1080,8 +1080,9 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     // this document only in firestore-settings.ts, five ways, each
     // `setDoc(..., { merge: true })`: mergeSettings (the account keys a person
     // changed, from the preferences store's updatePreferences - an import's
-    // preferences included - and from the deprecated savePreferences wrapper,
-    // which now merges), resetSettings (Reset), appendProjectOrder (arrayUnion),
+    // preferences included; the driver's deprecated savePreferences wrapper
+    // also merges, but has no non-test caller), resetSettings (Reset),
+    // appendProjectOrder (arrayUnion),
     // removeFromProjectOrder (arrayRemove) and writeProjectOrder (a drag's
     // whole array). Neither settings writer sends a per-device key (`theme`,
     // `suppressLocalStorageWarning`, `storeFullSimulationData`: PER_DEVICE_KEYS,
@@ -1162,10 +1163,13 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
       'hold them. The rule checks keys only. ROLLBACK: on a document holding projectOrder the ' +
       'old rule refuses every merge v0.93.0 makes here; it accepts deleting the field, so a ' +
       'rule rollback works only after every person\'s projectOrder is deleted, which forgets ' +
-      'their order. Rolling Scheduler back to v0.92.x first strands no one: its whole-document ' +
-      'set is accepted under either rule and erases that person\'s projectOrder at their next ' +
-      'save. Held by spertscheduler-settings-project-order.test.ts, whose cases do not read ' +
-      'this register.',
+      'their order. Rolling Scheduler back to v0.92.x first strands no one: its settings save, ' +
+      'a whole-document set, is accepted under either rule and erases that person\'s ' +
+      'projectOrder. v0.92.x also merges here in migrateLocalToCloud\'s settings step; on a ' +
+      'document still holding projectOrder the old rule refuses that merge, so the migration ' +
+      'does not carry local settings up until the next save erases the order (corrected in ' +
+      'R-b\'s review, B-01). Held by spertscheduler-settings-project-order.test.ts, whose cases ' +
+      'do not read this register; the re-read values are pinned there too (B-02).',
   },
   {
     key: 'spertcfd_settings',
@@ -1173,7 +1177,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'spertcfd_settings',
     sub: null,
     ops: ['write'],
-    lines: [1140],
+    lines: [1143],
     shape: 'selfOwned',
     // `projectPrefs` since 2.14.3 (DASH26 R2a), allowlisted AHEAD of the CFD
     // release that writes it; written since spert-cfd v0.21.0. See `notes`.
@@ -1250,7 +1254,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'users',
     sub: null,
     ops: ['write'],
-    lines: [1375],
+    lines: [1378],
     shape: 'selfOwned',
     allowlist: ['acceptedAt', 'tosVersion', 'privacyPolicyVersion', 'appId', 'authProvider'],
     appMax: ['acceptedAt', 'tosVersion', 'privacyPolicyVersion', 'authProvider', 'appId'],
@@ -1284,7 +1288,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['create'],
-    lines: [1423],
+    lines: [1426],
     shape: 'anonymous',
     allowlist: [
       'createdAt', 'lastActiveAt', 'expiresAt', 'browserConnectedAt',
@@ -1329,7 +1333,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['update'],
-    lines: [1447],
+    lines: [1450],
     shape: 'anonymous',
     allowlist: [
       'browserConnectedAt', 'lastActiveAt', 'expiresAt',
