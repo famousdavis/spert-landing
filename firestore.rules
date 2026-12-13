@@ -676,8 +676,15 @@ service cloud.firestore {
     // settings' alike), since `keys()` judges the whole document after the
     // write. Deleting the field is accepted by the old rule, so a rollback
     // works only after every person's `projectOrder` is deleted, which
-    // forgets their order. Held by
-    // rules-tests/spertscheduler-settings-project-order.test.ts.
+    // forgets their order. Rolling SCHEDULER back first (to v0.92.x) strands
+    // no one, whichever rule is deployed: v0.92.x's settings save is a
+    // whole-document `set` without merge, which carries no `projectOrder`, so
+    // either rule accepts it, and it erases that person's order. v0.92.x also
+    // MERGES here, in migrateLocalToCloud's settings step: on a document still
+    // holding `projectOrder` the old rule refuses that merge, so the migration
+    // does not carry local settings up until the next save erases the order
+    // (v2.16.3, R-b; the merge added in its review, B-01).
+    // Held by rules-tests/spertscheduler-settings-project-order.test.ts.
     match /spertscheduler_settings/{userId} {
       allow read: if isAuth() && request.auth.uid == userId;
       allow write: if isAuth()

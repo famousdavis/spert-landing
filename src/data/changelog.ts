@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.16.3',
+    date: 'December 13, 2026',
+    sections: [
+      {
+        heading: 'Infrastructure',
+        items: [
+          'The checks on the suite’s security rules now describe SPERT® Scheduler’s settings as Scheduler saves them today, including a reset of your settings in a single step. The rules themselves are unchanged, and nothing you use behaves differently.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.16.2',
     date: 'December 12, 2026',
     sections: [

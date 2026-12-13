@@ -70,6 +70,12 @@
  *      so its shape 4 runs too, on `write`: the v0.92.3 document, every key but
  *      `projectOrder`. The cases that can fail for that widening are in
  *      `spertscheduler-settings-project-order.test.ts`.
+ *
+ *      CORRECTED 2.16.3 (ACCT26 stage 4, R-b): still eleven skip.
+ *      `spertscheduler_settings`' shape 4 now writes the 23 keys v0.93.0
+ *      writes: every key but the three per-device ones (`theme`,
+ *      `suppressLocalStorageWarning`, `storeFullSimulationData`), which stay
+ *      allowlisted for v0.92.x's whole-document write.
  *   5. ALLOWED - `deleteField()` removal, wherever a site declares `clearable`.
  *      Shapes 1, 2 and 4 all build plain documents, so none of them exercises a
  *      REMOVAL, and both apps make them: Forecaster writes deleteField()
@@ -77,6 +83,16 @@
  *      both it and AHP drop a member with a nested `members.<uid>` delete. The
  *      case reads the document back and asserts the key is gone, so a rule that
  *      permitted a no-op cannot pass it.
+ *
+ *      SINCE 2.16.3 (ACCT26 stage 4, R-b) IT RUNS ON `write` SITES TOO. Their
+ *      `allow write` covers updates, and Scheduler v0.93.0 clears there: its
+ *      Reset is ONE combined merge, the defaults plus `deleteField()` of its
+ *      four optional keys, onto the person's existing document. The generated
+ *      case is narrower - a one-key `setDoc(ref, { key: deleteField() },
+ *      { merge: true })` per clearable path; the combined Reset is a case of
+ *      its own in `spertscheduler-settings-project-order.test.ts`.
+ *      `shape5Op()` decides which op a site's case runs on, and the generator
+ *      and the gate below both read it.
  *
  * Plus, per site: a non-member (or wrong-user) is refused. Widening a field
  * list must never widen access.
@@ -461,6 +477,28 @@ function mergeWrite(
   return setDoc(refFor(client, c, docId), payload, { merge: true });
 }
 
+/**
+ * The op shape 5 runs a site's removal on, or `undefined` where it cannot run:
+ * `update` where the site guards one (an `updateDoc`, through
+ * `diff().affectedKeys()`), else `write` (a merge `setDoc` onto the existing
+ * document, through `keys()`; since 2.16.3). A `['create']`-only site cannot
+ * remove anything. The generator and the self-check gate both call this, so
+ * they cannot disagree about where shape 5 runs.
+ */
+function shape5Op(c: AllowlistContract): 'update' | 'write' | undefined {
+  if (c.ops.includes('update')) return 'update';
+  if (c.ops.includes('write')) return 'write';
+  return undefined;
+}
+
+/**
+ * Keys of the contracts whose shape 5 case was REGISTERED, filled while the
+ * describe blocks below are collected (before any case runs). The last
+ * self-check holds it equal to the contracts that declare `clearable`, so a
+ * case that silently stops being generated reds by name, whatever the reason.
+ */
+const SHAPE5_GENERATED = new Set<string>();
+
 describe('allowlist contracts - self-check', () => {
   it('covers thirteen sites, leaving the snapshot site to its own suite', () => {
     expect(ALLOWLIST_CONTRACTS).toHaveLength(13);
@@ -542,20 +580,22 @@ describe('allowlist contracts - self-check', () => {
     }
   });
 
-  // The mirror image of the gate above: shape 5 runs only when a contract's
-  // `ops` include `update`, so a clearable path declared on a site it cannot
-  // run for is invisible - the same silence, from the other direction. Four of
-  // the thirteen can never generate shape 5: `anonymous_sessions_create`
+  // The mirror image of the gate above: a clearable path declared on a site
+  // shape 5 cannot run for is invisible - the same silence, from the other
+  // direction. Until 2.16.3 shape 5 ran only when `ops` included `update`, so
+  // four of the thirteen could never generate it: `anonymous_sessions_create`
   // (`['create']`) and three `['write']` sites - `spertscheduler_settings`,
-  // `spertcfd_settings` and `users_tos`, whose `allow write` COVERS updates
-  // and which are therefore updatable in production.
+  // `spertcfd_settings` and `users_tos`, whose `allow write` COVERS updates.
+  // 2.16.3 (ACCT26 R-b) taught shape 5 about `write` ops when
+  // `spertscheduler_settings` declared Reset's four removals; only
+  // `anonymous_sessions_create` is left out now.
   //
-  // If this reds, teach shape 5 about `write` ops. Do NOT empty the array: a
-  // `['write']` contract with a real clearing path needs coverage, not silence.
+  // If this reds, teach shape 5 about the site's op. Do NOT empty the array: a
+  // contract with a real clearing path needs coverage, not silence.
   it('every declared clearable path sits where shape 5 can generate a case for it', () => {
     for (const c of ALLOWLIST_CONTRACTS) {
       if (c.clearable.length > 0) {
-        expect(c.ops, `${c.key} declares clearable but shape 5 cannot run`).toContain('update');
+        expect(shape5Op(c), `${c.key} declares clearable but shape 5 cannot run`).toBeDefined();
       }
     }
   });
@@ -611,13 +651,24 @@ describe.each(ALLOWLIST_CONTRACTS)('$key ($path)', (c) => {
       // while a red in shape 5 still means the RULES rejected a removal. Those
       // are different findings and they should not share a failure site.
       //
-      // Boundary: this covers `members.*` paths only. A future nested clearable
-      // path into some other map would meet a string-typed seed and pass
-      // vacuously. No such path exists today.
+      // Boundary: this covers `members.*` and top-level paths. A future nested
+      // clearable path into some other map would meet a string-typed seed and
+      // pass vacuously. No such path exists today. (Top-level paths were
+      // skipped here until 2.16.3, though `spertforecaster_projects` already
+      // declared four - `sprintCadenceWeeks`, `projectStartDate`,
+      // `projectFinishDate`, `firstSprintStartDate` - and 2.16.3 added
+      // `spertscheduler_settings`' four. The seed holds every allowlisted key,
+      // so each is present to remove.)
       for (const path of c.clearable) {
         const field = path.replace('<editor>', BOB);
         const [top, nested] = field.split('.');
-        if (nested === undefined) continue;
+        if (nested === undefined) {
+          expect(
+            seeded.data()?.[top],
+            `${c.key} ${field} present in the pre-image shape 5 will delete from`,
+          ).toBeDefined();
+          continue;
+        }
         expect(
           (seeded.data()?.[top] as Record<string, unknown> | undefined)?.[nested],
           `${c.key} ${field} present in the pre-image shape 5 will delete from`,
@@ -677,8 +728,10 @@ describe.each(ALLOWLIST_CONTRACTS)('$key ($path)', (c) => {
     }
   }
 
-  if (c.clearable.length > 0 && c.ops.includes('update')) {
-    const at = `update (firestore.rules:${c.lines[c.ops.indexOf('update')]})`;
+  const removalOp = shape5Op(c);
+  if (c.clearable.length > 0 && removalOp !== undefined) {
+    const at = `${removalOp} (firestore.rules:${c.lines[c.ops.indexOf(removalOp)]})`;
+    SHAPE5_GENERATED.add(c.key);
 
     it(`ALLOWED shape 5 - deleteField() removal of every clearable path, ${at}`, async () => {
       // Shapes 1, 2 and 4 all build plain documents, so none of them exercises a
@@ -694,7 +747,9 @@ describe.each(ALLOWLIST_CONTRACTS)('$key ($path)', (c) => {
       for (const path of c.clearable) {
         const field = path.replace('<editor>', BOB);
         await assertSucceeds(
-          updateDoc(refFor(db(uid), c, EXISTING), { [field]: deleteField() }),
+          removalOp === 'update'
+            ? updateDoc(refFor(db(uid), c, EXISTING), { [field]: deleteField() })
+            : mergeWrite(db(uid), c, docIdFor(c, EXISTING), { [field]: deleteField() }),
         );
         removed.push(field);
       }
@@ -758,6 +813,18 @@ describe.each(ALLOWLIST_CONTRACTS)('$key ($path)', (c) => {
       await assertFails(updateDoc(refFor(db(BOB), c, EXISTING), buildDoc(c.allowlist, BOB)));
     });
   }
+});
+
+describe('allowlist contracts - shape 5 was generated', () => {
+  // The gate above checks that shape5Op() admits every site with a clearable
+  // path; this checks the generator actually REGISTERED the case, so a case
+  // dropped by any other route (a condition edited in the generator alone,
+  // say) reds here by name instead of vanishing. Since 2.16.3 (ACCT26 R-b).
+  it('every contract that declares clearable registered a shape 5 case, and no other did', () => {
+    const declared = ALLOWLIST_CONTRACTS.filter((c) => c.clearable.length > 0).map((c) => c.key);
+    expect([...SHAPE5_GENERATED].sort()).toStrictEqual(declared.sort());
+    expect(SHAPE5_GENERATED.has('spertscheduler_settings'), 'the first `write` site').toBe(true);
+  });
 });
 
 /**
