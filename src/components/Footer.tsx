@@ -72,7 +72,17 @@ export function Footer({ linkVersion = true }: FooterProps) {
           Security
         </Link>
       </div>
-      <div className="mt-2">Operated by famousdavis, LLC</div>
+      <div className="mt-2">
+        Operated by{' '}
+        <a
+          href="https://www.famousdavis.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-blue-500 hover:text-blue-600 transition-colors"
+        >
+          famousdavis, LLC
+        </a>
+      </div>
     </footer>
   );
 }

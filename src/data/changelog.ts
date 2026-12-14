@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.16.4',
+    date: 'December 13, 2026',
+    sections: [
+      {
+        heading: 'Improvements',
+        items: [
+          'The \u201cfamousdavis, LLC\u201d name in the footer now links to famousdavis.com.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.16.3',
     date: 'December 13, 2026',
     sections: [
