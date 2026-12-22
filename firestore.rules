@@ -145,12 +145,12 @@
 //     See block comments below.
 //
 // AI Connectivity — appId (July 2026):
-//   - anonymous_sessions create rule: added `appId` to the hasOnly()
-//     allowlist (NOT hasAll — optional during the rollout window). appId
-//     identifies which SPERT app a session belongs to; get_session_info
-//     returns it so the paired AI selects that app's toolset. Scheduler
-//     writes 'scheduler', Story Map writes 'storymap'. Old browser builds
-//     omit it and must still pass (missing appId is allowed, never required).
+//   - anonymous_sessions create rule: `appId` says which SPERT app a session
+//     belongs to. get_session_info returns it so the paired AI selects that
+//     app's toolset, and every app tool refuses another app's session. Since
+//     landing 2.17.1 it is REQUIRED on create and must be one of the four ids
+//     the rule names (Story Map, Scheduler, Forecaster, and CFD ahead of its
+//     first Connect AI release). It cannot change after that.
 //
 // SPERT Scheduler forcedWorkDays allowlist hotfix (July 2026):
 //   - spertscheduler_projects create/update allowlist
@@ -1384,22 +1384,28 @@ service cloud.firestore {
                    ]);
     }
     // ── AI Connectivity (anonymous sessions) ─────────────────
-    // Phase 1 of the AI Connectivity feature (SPERT Story Map). Pairs an
-    // unauthenticated browser with the user's AI chatbot via a short-lived
-    // capability token (the sessionId UUID). The MCP server (mcpSpertSuite
-    // Cloud Function) reads/writes via the Admin SDK and bypasses these
-    // rules; the rules below govern only direct browser access.
+    // Pairs an unauthenticated browser (Story Map, Scheduler or Forecaster)
+    // with the user's AI assistant. Two separate secrets: the document id (a
+    // UUID) is the browser's, and is what these rules rest on; the assistant
+    // holds a token of its own, made when a pairing code is resolved (landing
+    // 2.17.0), which finds nothing here. The MCP server (mcpSpertSuite Cloud
+    // Function) reads/writes via the Admin SDK and bypasses these rules; the
+    // rules below govern only direct browser access.
     //
     // THREAT MODEL (accepted for Phase 1 — see AI plan §4 / D2):
-    //   - Session create is unauthenticated (anonymous capability token).
+    //   - Session create is unauthenticated: whoever knows a session's id
+    //     acts as its browser.
     //   - ops/ is Admin-SDK-only (write:false) — no browser injection
     //     surface into the AI's instruction stream.
     //   - snapshot/ is browser-writable (the browser pushes the read-mode
     //     snapshot) but NOT browser-readable: only the Admin-SDK MCP server
     //     reads it (S4 hardening — get:false).
     //   - A sessionId-holder can tamper consentRead / openProductId /
-    //     heartbeat fields — accepted under the capability-token model.
-    //   - list is disabled everywhere to prevent enumeration of tokens.
+    //     heartbeat fields — accepted under the capability-token model. The
+    //     values are typed and bounded below, not proved true.
+    //   - Sessions, snapshots and pairing codes cannot be listed, so no id can
+    //     be found by listing. ops/ can be, by someone who already has the
+    //     session's id: the browser listens to it that way.
     //   - AI-4 (landing 2.15.11): a session has a HARD LIFETIME of 30 days
     //     from createdAt, however much it is used. createdAt must be the
     //     server's time on create, no browser update is accepted once the 30
@@ -1410,18 +1416,27 @@ service cloud.firestore {
     //     expireAiSessions sweep deletes it), and the guard
     //     src/guards/ai-session-lifetime.test.ts holds the two equal.
     match /anonymous_sessions/{sessionId} {
-      // Create: the 9 required browser-owned fields, plus an OPTIONAL appId
-      // (hasOnly-allowed, not hasAll-required, for the rollout window — old
-      // browser builds omit it, and a missing appId must pass). lastSeq is
-      // set to 0 here; the MCP server (Admin SDK) owns every later increment,
-      // and the update rule below blocks the browser from changing it.
-      // aiLastSeenAt is MCP-server-owned and must be ABSENT on create —
-      // hasOnly() rejects it.
+      // The three fields a browser may both create and update, tested on the
+      // whole resulting document. openProductId is null whenever no project is
+      // open (the heartbeat sends that), and 1500 is Firestore's own limit for
+      // a document id: Forecaster accepts an imported id of any length. A date
+      // far ahead is accepted, because a bound could refuse a real heartbeat.
+      function sessionFieldsTyped(d) {
+        return (d.openProductId == null
+            || (d.openProductId is string && d.openProductId.size() <= 1500))
+          && d.lastActiveAt is timestamp
+          && d.browserConnectedAt is timestamp;
+      }
+      // Create: exactly the 10 browser-owned fields, all required. `cfd` is
+      // named ahead of that app's first Connect AI release. lastSeq is set to
+      // 0 here; the MCP server (Admin SDK) owns every later increment, and the
+      // update rule below blocks the browser from changing it. aiLastSeenAt is
+      // MCP-server-owned and must be ABSENT on create — hasOnly() rejects it.
       allow create: if
         request.resource.data.keys().hasAll([
           'createdAt', 'lastActiveAt', 'expiresAt', 'browserConnectedAt',
           'openProductId', 'consentWrite', 'consentRead', 'lastSeq',
-          'appVersion'
+          'appVersion', 'appId'
         ])
         && request.resource.data.keys().hasOnly([
           'createdAt', 'lastActiveAt', 'expiresAt', 'browserConnectedAt',
@@ -1436,6 +1451,10 @@ service cloud.firestore {
         && request.resource.data.consentWrite is bool
         && request.resource.data.consentRead is bool
         && request.resource.data.lastSeq == 0
+        && request.resource.data.appId in ['storymap', 'scheduler', 'forecaster', 'cfd']
+        && request.resource.data.appVersion is string
+        && request.resource.data.appVersion.size() <= 64
+        && sessionFieldsTyped(request.resource.data)
         // AI-4: the lifetime is counted from createdAt, so it must be the
         // server's clock (serverTimestamp(), which all three apps send), not
         // a value the browser chose.
@@ -1445,7 +1464,8 @@ service cloud.firestore {
       allow get: if true;
       allow list: if false;
       // Browser may update only heartbeat fields, openProductId, and
-      // consentRead. aiLastSeenAt and lastSeq stay Admin-only.
+      // consentRead. aiLastSeenAt and lastSeq stay Admin-only. appId is not
+      // tested here: a browser cannot change it.
       allow update: if
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'browserConnectedAt', 'lastActiveAt', 'expiresAt',
@@ -1456,6 +1476,7 @@ service cloud.firestore {
             .hasAny(['consentRead'])
           || request.resource.data.consentRead is bool
         )
+        && sessionFieldsTyped(request.resource.data)
         // AI-4: nothing after the hard lifetime. A refused resume or
         // heartbeat is how Story Map and Scheduler learn to start afresh.
         // A createdAt that is not a timestamp errors here, and so denies.

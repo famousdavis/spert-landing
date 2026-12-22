@@ -1288,7 +1288,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['create'],
-    lines: [1426],
+    lines: [1441],
     shape: 'anonymous',
     allowlist: [
       'createdAt', 'lastActiveAt', 'expiresAt', 'browserConnectedAt',
@@ -1300,13 +1300,12 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
       'openProductId', 'consentWrite', 'consentRead', 'lastSeq',
       'appVersion', 'appId',
     ],
-    // The create rule pairs hasOnly() with a hasAll() over the same list minus
-    // `appId`, so the minimal legal document is exactly the nine required
-    // fields. That rollout-window case - an older browser build that omits
-    // appId - is the one this site can most plausibly regress on.
+    // The create rule pairs hasOnly() with a hasAll() over the same ten
+    // fields, so the minimal legal document is the maximal one.
     appMin: [
       'createdAt', 'lastActiveAt', 'expiresAt', 'browserConnectedAt',
       'openProductId', 'consentWrite', 'consentRead', 'lastSeq', 'appVersion',
+      'appId',
     ],
     coincides: true,
     unionOnly: [],
@@ -1314,10 +1313,9 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     ownerOrthogonal: false,
     source: 'spert-story-map/src/hooks/useAiConnectivity.ts:startSession (setDoc on session create)',
     // NO APP SYMBOL EXISTS for this minimum. It is read off the RULE: the
-    // create rule pairs hasOnly() with a hasAll() over the same list minus
-    // `appId`, so the smallest legal document is those nine required fields.
-    // The app itself has only one create payload, which sends all ten.
-    minSource: "the create rule's own hasAll() bound, minus `appId` (firestore.rules)",
+    // create rule's hasAll() names all ten fields, so the smallest legal
+    // document has all ten. That is also each app's only create payload.
+    minSource: "the create rule's own hasAll() bound (firestore.rules)",
     sourceVersion: 'spert-story-map v0.52.3',
     sourceCommit: '8f0cfb2',
     notes:
@@ -1325,7 +1323,8 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
       'comment noting aiLastSeenAt is omitted BECAUSE hasOnly() would reject it. ' +
       'Unauthenticated by design: the sessionId is the capability token, so there is ' +
       'no membership concept and no non-member case to assert. The rule also pins ' +
-      'lastSeq == 0 and requires consentWrite/consentRead to be bools.',
+      'lastSeq == 0, requires consentWrite/consentRead to be bools, and types appId, ' +
+      'appVersion, openProductId and the two activity dates.',
   },
   {
     key: 'anonymous_sessions_update',
@@ -1333,7 +1332,7 @@ export const ALLOWLIST_CONTRACTS: AllowlistContract[] = [
     collection: 'anonymous_sessions',
     sub: null,
     ops: ['update'],
-    lines: [1450],
+    lines: [1470],
     shape: 'anonymous',
     allowlist: [
       'browserConnectedAt', 'lastActiveAt', 'expiresAt',

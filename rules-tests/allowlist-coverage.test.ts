@@ -200,8 +200,10 @@ const TYPED_VALUES: Record<string, { target: unknown; seed: unknown }> = {
  * the affected set and quietly make the case vacuous.
  */
 /**
- * AI-4 (2.15.11): the two `anonymous_sessions` sites constrain the VALUES of
- * `createdAt` and `expiresAt`, and only there - in the project collections
+ * The two `anonymous_sessions` sites constrain the VALUES of `createdAt`,
+ * `expiresAt`, `lastActiveAt`, `browserConnectedAt` and `appId`, and only
+ * there (`openProductId` and `appVersion` are typed too, but the default
+ * string satisfies both) - in the project collections
  * these names are untyped strings, and stay so. On create, `createdAt` must be
  * `request.time`, which only `serverTimestamp()` produces (what all three apps
  * send); `expiresAt` must be a timestamp no more than 8 days ahead. On update,
@@ -223,6 +225,17 @@ const ANON_VALUES: Record<string, { target: unknown; seed: unknown; written?: un
     target: Timestamp.fromMillis(Date.now() + 7 * 24 * HOUR_MS),
     seed: Timestamp.fromMillis(Date.now() + 6 * 24 * HOUR_MS),
   },
+  lastActiveAt: {
+    target: serverTimestamp(),
+    seed: Timestamp.fromMillis(Date.now() - HOUR_MS),
+    written: expect.any(Timestamp),
+  },
+  browserConnectedAt: {
+    target: serverTimestamp(),
+    seed: Timestamp.fromMillis(Date.now() - HOUR_MS),
+    written: expect.any(Timestamp),
+  },
+  appId: { target: 'storymap', seed: 'storymap' },
 };
 
 const anon = (c: AllowlistContract | undefined, field: string) =>
