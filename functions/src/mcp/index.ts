@@ -16,8 +16,8 @@ import {
   registerSharedSessionTools,
   MAX_TOOL_INPUT_ELEMENTS,
 } from "./tools/shared";
-import * as logger from "firebase-functions/logger";
 import {checkIpRateLimit} from "./rateLimit";
+import {clientAddress} from "./clientAddress";
 import {
   BROWSER_PAGE_HEADERS,
   BROWSER_PAGE_HTML,
@@ -46,17 +46,6 @@ const SERVER_INSTRUCTIONS =
   "https://spertsuite.com/help/connect-ai. Guides for every SPERT® Suite " +
   "app are at https://spertsuite.com/help.";
 
-/**
- * How many entries X-Forwarded-For carries.
- *
- * @param {string | string[] | undefined} header The header, as Node gives it.
- * @return {number} The number of non-empty entries.
- */
-function countForwardedFor(header: string | string[] | undefined): number {
-  return [header ?? []].flat().join(",").split(",")
-    .filter((entry) => entry.trim() !== "").length;
-}
-
 export const mcpSpertSuite = onRequest(
   {region: "us-central1", cors: true},
   async (req, res) => {
@@ -72,20 +61,8 @@ export const mcpSpertSuite = onRequest(
       res.status(405).json({error: "Method not allowed"});
       return;
     }
-    // Temporary (MCP 1.20.0): how many hops the front end records and which
-    // host it reports, for the choice of a trustworthy client address in the
-    // IP limit. A count and two host names; no client address.
-    logger.info("mcpSpertSuite forwarding", {
-      forwardedForEntries: countForwardedFor(req.headers["x-forwarded-for"]),
-      hostHeader: req.headers.host ?? null,
-      reqHostname: req.hostname ?? null,
-    });
-    // x-forwarded-for may be a string or string[]; take the leftmost IP.
-    const fwd = req.headers["x-forwarded-for"];
     const ip =
-      (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim() ??
-      req.socket.remoteAddress ??
-      "unknown";
+      clientAddress(req.headers["x-forwarded-for"], req.socket.remoteAddress);
     if (!checkIpRateLimit(ip)) {
       res.set("Retry-After", "60");
       res.status(429).json({error: "Too many requests"});
@@ -105,7 +82,7 @@ export const mcpSpertSuite = onRequest(
     // maxToolInputElements refuses an over-large call before zod parses it
     // (see MAX_TOOL_INPUT_ELEMENTS in tools/shared.ts).
     const server = new McpServer(
-      {name: "spert-suite", version: "1.20.1"},
+      {name: "spert-suite", version: "1.20.2"},
       {
         maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
         instructions: SERVER_INSTRUCTIONS,

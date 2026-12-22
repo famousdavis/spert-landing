@@ -9,7 +9,7 @@ import * as logger from "firebase-functions/logger";
 import {WORD_LIST} from "./wordList";
 import {mintCode} from "./pairingCode";
 import {checkPairingCodeLimit} from "./rateLimit";
-import {isSessionLive} from "./session";
+import {isSessionLive, SESSION_COLLECTION} from "./session";
 
 if (getApps().length === 0) initializeApp();
 
@@ -41,23 +41,21 @@ export const generatePairingCode = onCall(
     }
 
     const db = getFirestore();
-    const sessionDoc = await db
-      .collection("anonymous_sessions")
-      .doc(sessionId)
-      .get();
-    // A session past its limits could not be claimed, so it gets no code.
-    const session = sessionDoc.data();
-    if (!session || !isSessionLive(session, new Date())) {
-      throw new HttpsError("not-found", "Session not found or expired");
-    }
-
+    const sessionRef = db.collection(SESSION_COLLECTION).doc(sessionId);
     const exp = new Date(Date.now() + 15 * 60_000);
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = mintCode();
       const ref = db.collection("pairing_codes").doc(code);
       try {
         await db.runTransaction(async (tx) => {
-          const existing = await tx.get(ref);
+          // The session is read in the transaction that stores the code, so a
+          // teardown either finds the code or leaves no session to make it for.
+          const [existing, sessionDoc] = await tx.getAll(ref, sessionRef);
+          // A session past its limits could not be claimed, so it gets no code.
+          const session = sessionDoc.data();
+          if (!session || !isSessionLive(session, new Date())) {
+            throw new HttpsError("not-found", "Session not found or expired");
+          }
           if (existing.exists) {
             const d = existing.data();
             if (d && !d.used && d.expiresAt?.toDate() > new Date()) {
@@ -73,6 +71,7 @@ export const generatePairingCode = onCall(
         });
         return {code, expiresAt: exp.toISOString()};
       } catch (e: unknown) {
+        if (e instanceof HttpsError) throw e;
         const typed = e as {isCollision?: boolean};
         // Distinguish collision exhaustion from a transient Firestore
         // error so the client message is accurate.

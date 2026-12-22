@@ -69,7 +69,7 @@ export function checkLimit(
  * limit during a large single-session fine-grained build. Counted by the
  * address's hash, so what a key costs does not depend on the header's length.
  *
- * @param {string} ip Caller IP (leftmost x-forwarded-for; spoofable, D2).
+ * @param {string} ip Caller IP, as clientAddress.ts chooses it.
  * @return {boolean} True if allowed; false if over limit.
  */
 export function checkIpRateLimit(ip: string): boolean {

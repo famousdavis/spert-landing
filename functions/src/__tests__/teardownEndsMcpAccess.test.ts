@@ -54,6 +54,9 @@ const sessionRef = {
   update: async (patch: DocumentData) => {
     if (mockState.session) mockState.session = {...mockState.session, ...patch};
   },
+  delete: async () => {
+    mockState.session = undefined;
+  },
   collection: (name: string) => (name === "ops" ? opsCol : snapshotCol),
 };
 const sessionCol = {
@@ -70,7 +73,8 @@ const sessionCol = {
 };
 
 const mockDb = {
-  collection: () => sessionCol,
+  collection: (name: string) => name === "pairing_codes" ?
+    {where: () => ({get: async () => ({docs: []})})} : sessionCol,
   runTransaction: async (
     fn: (tx: {
       get: (ref: unknown) => Promise<{exists: boolean; data: () => unknown}>;
@@ -100,8 +104,7 @@ const mockDb = {
       },
       commit: async () => {
         for (const ref of deletions) {
-          if (ref.kind === "session") mockState.session = undefined;
-          else if (ref.kind === "snapshot") mockState.snapshot = undefined;
+          if (ref.kind === "snapshot") mockState.snapshot = undefined;
           else if (ref.kind === "op") mockState.ops = [];
         }
       },

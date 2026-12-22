@@ -125,4 +125,15 @@ describe("storymap_get_product", () => {
       });
       expect("project" in body).toBe(false);
     });
+
+  test("refuses when Read Mode is off, although a snapshot is stored",
+    async () => {
+      (resolveSession as jest.Mock).mockImplementation(finds(
+        {appId: "storymap", consentRead: false} as DocumentData));
+      const handler = registerAll().get("storymap_get_product") as Handler;
+      const result = await handler({sessionId: SID});
+      const body = JSON.parse(result.content[0]?.text ?? "{}");
+      expect(body.status).toBe("read_not_permitted");
+      expect(result.content[0]?.text).not.toContain("Checkout");
+    });
 });
