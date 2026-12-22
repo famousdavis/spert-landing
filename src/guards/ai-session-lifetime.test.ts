@@ -17,15 +17,26 @@ import { describe, expect, it } from 'vitest';
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
-/** The anonymous_sessions match block, up to its snapshot subcollection. */
-function sessionBlock(): string {
+/** The rules text from one `match` line up to the next one named. */
+function rulesBetween(from: string, to: string): string {
   const rules = read('firestore.rules');
-  const start = rules.indexOf('match /anonymous_sessions/{sessionId} {');
-  const end = rules.indexOf('match /pairing_codes/{code}', start);
-  expect(start, 'anonymous_sessions block found').toBeGreaterThan(-1);
-  expect(end, 'pairing_codes block found after it').toBeGreaterThan(start);
+  const start = rules.indexOf(from);
+  const end = rules.indexOf(to, start);
+  expect(start, `${from} found`).toBeGreaterThan(-1);
+  expect(end, `${to} found after it`).toBeGreaterThan(start);
   return rules.slice(start, end);
 }
+
+/** The session document's own rules, up to its first subcollection (`ops`). */
+const sessionBlock = () =>
+  rulesBetween('match /anonymous_sessions/{sessionId} {', 'match /ops/{opId}');
+
+/** The Read Mode snapshot's rules. */
+const snapshotBlock = () =>
+  rulesBetween('match /snapshot/{doc} {', 'match /pairing_codes/{code}');
+
+const EXPIRY_BOUND =
+  /request\.resource\.data\.expiresAt <= request\.time \+ duration\.value\(8, 'd'\)/g;
 
 describe('AI-4: one hard lifetime, in the rules and the MCP server', () => {
   it('the server constant is a whole number of days', () => {
@@ -55,10 +66,11 @@ describe('AI-4: one hard lifetime, in the rules and the MCP server', () => {
   it('create pins createdAt to request.time, and both ops bound expiresAt', () => {
     const block = sessionBlock();
     expect(block).toContain('request.resource.data.createdAt == request.time');
-    const bounds = block.match(
-      /request\.resource\.data\.expiresAt <= request\.time \+ duration\.value\(8, 'd'\)/g,
-    );
-    expect(bounds?.length, 'one bound on create, one on update').toBe(2);
+    expect(block.match(EXPIRY_BOUND)?.length, 'one bound on create, one on update').toBe(2);
+  });
+
+  it('the snapshot rule carries its own bound on expiresAt', () => {
+    expect(snapshotBlock().match(EXPIRY_BOUND)?.length).toBe(1);
   });
 
   it('the sweep is exported, so a functions deploy creates it', () => {

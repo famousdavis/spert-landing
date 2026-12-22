@@ -1473,9 +1473,32 @@ service cloud.firestore {
         // S4: the browser only WRITES the snapshot (read-mode push); the
         // MCP server reads it via Admin SDK. get:false shrinks the browser
         // read surface to zero.
-        allow get: if false;
-        allow list: if false;
-        allow write: if true; // browser enforces the consentRead gate
+        //
+        // M-01 (landing 2.16.5): a write must be the one the apps send. It
+        // goes to `current`, under a session that exists and has Read Mode on
+        // (consentRead), with only the fields below and an expiresAt at most
+        // 8 days ahead (the apps write 7), so the TTL policy always removes
+        // it. Every app awaits its consentRead write before the snapshot, so
+        // the session is already right when the snapshot arrives. This bounds
+        // what can be stored here; it does not prove who stores it, because a
+        // session is created without sign-in.
+        //
+        // The field list is the union over the apps: Story Map sends
+        // `product`, Scheduler and Forecaster send `project`, and no app
+        // sends both. If an app starts writing a new field, add it here first.
+        //
+        // Delete carries no condition on purpose: the apps' teardown retry
+        // deletes `current` again after the session itself is gone.
+        function connectAiSnapshotFields() {
+          return ['product', 'project', 'updatedAt', 'expiresAt'];
+        }
+        allow get, list: if false;
+        allow create, update: if doc == 'current'
+          && get(/databases/$(database)/documents/anonymous_sessions/$(sessionId)).data.consentRead == true
+          && request.resource.data.keys().hasOnly(connectAiSnapshotFields())
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
+        allow delete: if true;
       }
     }
     match /pairing_codes/{code} {
