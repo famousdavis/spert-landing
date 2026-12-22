@@ -52,7 +52,9 @@ function docAt(path: string) {
     id: path.split("/").pop(),
     get: async () => {
       reads++;
-      return {exists: docs.has(path), data: () => docs.get(path)};
+      // Taken now: a snapshot does not change with a later write or delete.
+      const data = docs.get(path);
+      return {exists: data !== undefined, data: () => data};
     },
     delete: async () => {
       steps.push(`delete ${path}`);
