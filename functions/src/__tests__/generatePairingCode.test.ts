@@ -36,6 +36,8 @@ const newId = () =>
 
 let docs: Map<string, DocumentData>;
 let reads: number;
+/** The paths read through a transaction. */
+let txReads: string[];
 /** What a teardown did, in order. */
 let steps: string[];
 /** Runs once, before the next transaction starts. */
@@ -57,6 +59,9 @@ function docAt(path: string) {
       return {exists: data !== undefined, data: () => data};
     },
     delete: async () => {
+      // Takes effect a step later, so a caller that does not wait for it is
+      // seen to go on first.
+      await Promise.resolve();
       steps.push(`delete ${path}`);
       docs.delete(path);
     },
@@ -75,6 +80,7 @@ type DocDouble = ReturnType<typeof docAt>;
 beforeEach(() => {
   docs = new Map();
   reads = 0;
+  txReads = [];
   steps = [];
   beforeTransaction = async () => undefined;
   jest.useFakeTimers({now: NOW});
@@ -98,7 +104,10 @@ beforeEach(() => {
       beforeTransaction = async () => undefined;
       await before();
       return fn({
-        getAll: (...refs: DocDouble[]) => Promise.all(refs.map((r) => r.get())),
+        getAll: (...refs: DocDouble[]) => {
+          txReads.push(...refs.map((r) => r.path));
+          return Promise.all(refs.map((r) => r.get()));
+        },
         set: (ref: DocDouble, data: DocumentData) => docs.set(ref.path, data),
       });
     },
@@ -146,6 +155,8 @@ describe("generatePairingCode", () => {
     await expect(call(generatePairingCode, id))
       .rejects.toEqual(refusedWith("not-found"));
     expect(steps).toContain(`delete anonymous_sessions/${id}`);
+    // A read made beside the transaction would not hold against a teardown.
+    expect(txReads).toContain(`anonymous_sessions/${id}`);
     expect(docs.size).toBe(0);
   });
 
@@ -201,7 +212,7 @@ describe.each([
 });
 
 describe("teardownAiSession", () => {
-  test("deletes the session document before it lists anything", async () => {
+  test("has deleted the session document before it lists anything", async () => {
     const id = newId();
     const root = `anonymous_sessions/${id}`;
     docs.set(root, LIVE);

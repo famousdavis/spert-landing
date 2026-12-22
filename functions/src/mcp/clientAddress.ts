@@ -6,10 +6,10 @@
  * How many X-Forwarded-For entries, counted from the right, the platform
  * writes itself.
  *
- * Measured in production on 2026-12-22, over 274 requests in one day: a
- * request whose client sends no such header arrives with exactly one entry,
- * at mcp.spertsuite.com and at the cloudfunctions.net address alike. Not
- * measured: what happens to a header the client does send. The last entry is
+ * Measured in production on 2026-12-22: a request whose client sends no such
+ * header arrives with exactly one entry, at mcp.spertsuite.com and at
+ * us-central1-spert-suite.cloudfunctions.net alike. Not measured: what
+ * happens to a header the client does send. The last entry is
  * the platform's in either case; any entry before it may be the client's text.
  *
  * What would make this wrong: a proxy or load balancer placed in front of the
