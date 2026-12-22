@@ -7,7 +7,7 @@
 // the key "product".
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),
@@ -16,11 +16,12 @@ jest.mock("../mcp/session", () => ({
 import * as fs from "fs";
 import * as path from "path";
 import type {DocumentData} from "firebase-admin/firestore";
-import {getSession} from "../mcp/session";
+import {resolveSession} from "../mcp/session";
 import {registerSharedSessionTools} from "../mcp/tools/shared";
 import {registerStorymapTools} from "../mcp/tools/storymap";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
 import {registerForecasterTools} from "../mcp/tools/forecaster";
+import {finds} from "./fixtures/liveSession";
 
 type ToolResult = {content: Array<{type: string; text: string}>};
 type Handler = (args: Record<string, unknown>) => Promise<ToolResult>;
@@ -82,7 +83,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 beforeEach(() => {
-  (getSession as jest.Mock).mockReset();
+  (resolveSession as jest.Mock).mockReset();
 });
 
 describe("storymap_get_product", () => {
@@ -111,8 +112,8 @@ describe("storymap_get_product", () => {
 
   test("returns the product under the key \"product\", and no \"project\" key",
     async () => {
-      (getSession as jest.Mock).mockResolvedValue(
-        {appId: "storymap", consentRead: true} as DocumentData);
+      (resolveSession as jest.Mock).mockImplementation(finds(
+        {appId: "storymap", consentRead: true} as DocumentData));
       const handler = registerAll().get("storymap_get_product") as Handler;
       const result = await handler({sessionId: SID});
       const body = JSON.parse(result.content[0]?.text ?? "{}");

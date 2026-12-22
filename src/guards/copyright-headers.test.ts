@@ -49,6 +49,7 @@ const CLAUSES: string[] = [
   'root-config',
   'scripts',
   'functions-src',
+  'functions-emulator-tests',
   'functions-root',
   'firestore.rules',
 ];
@@ -68,6 +69,7 @@ function clauseOf(path: string): string | null {
   if (path.startsWith('src/') && CODE_EXT.has(ext)) return 'src-code';
   if (path.startsWith('src/') && ext === '.css') return 'src-css';
   if (path.startsWith('functions/src/') && CODE_EXT.has(ext)) return 'functions-src';
+  if (path.startsWith('functions/emulator-tests/') && CODE_EXT.has(ext)) return 'functions-emulator-tests';
   if (/^functions\/[^/]+$/.test(path) && CODE_EXT.has(ext)) return 'functions-root';
   if (/^(functions\/)?scripts\/[^/]+$/.test(path) && CODE_EXT.has(ext)) return 'scripts';
   if (!path.includes('/') && CODE_EXT.has(ext)) return 'root-config';
@@ -186,6 +188,12 @@ describe('copyright headers', () => {
       if (clause !== null) found.add(clause);
     }
     expect([...found].sort()).toEqual([...CLAUSES].sort());
+  });
+
+  // functions/emulator-tests/ sits beside functions/src/, not under it, so it
+  // needs its own clause: without one, its files would pass unseen.
+  it('covers functions/emulator-tests/, which no other clause reaches', () => {
+    expect(scan().files).toContain('functions/emulator-tests/sessionToken.test.ts');
   });
 
   it('exempts only paths that still exist', () => {

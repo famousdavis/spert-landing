@@ -56,6 +56,11 @@
       "name": "functions — test (jest)",
       "run": "npm --prefix functions test",
       "_note": "Includes aiOpContractHash.test.ts, which pins the cross-repo digest of ai-op-contract.json. SPERT Scheduler pins the same constant in src/integration/ai-op-contract-hash.test.ts, so a one-sided edit to the contract now fails in the repo where it was made."
+    },
+    {
+      "name": "functions — test:emulator (MCP handlers vs emulator)",
+      "run": "npm --prefix functions run test:emulator",
+      "_note": "Runs functions/emulator-tests/ against the Firestore emulator under a demo- project id: every tool, called with a session's token and with its document id. MUST stay after `functions — install`, whose node_modules it needs, and MUST NOT move into rules-tests/: deploy-firestore-rules.yml runs that suite without installing functions/, so a handler test there would stop the production rules deploy. Same launcher as test:rules, so it too exits non-zero when no JDK is found."
     }
   ]
 }

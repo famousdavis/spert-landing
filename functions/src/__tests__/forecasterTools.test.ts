@@ -19,6 +19,7 @@ import {
   registerForecasterTools,
   FORECASTER_DISTRIBUTIONS,
 } from "../mcp/tools/forecaster";
+import {whereToken} from "./fixtures/liveSession";
 
 type ToolResult = {content: Array<{type: string; text: string}>};
 type Handler = (args: Record<string, unknown>) => Promise<ToolResult>;
@@ -41,14 +42,14 @@ interface FakeDocRef {
 
 const SID = "00000000-0000-4000-8000-000000000000";
 
-// AI-4 (MCP 1.19.4): getSession and writeOpBatch refuse a session whose
+// AI-4 (MCP 1.19.4): resolveSession and writeOpBatch refuse a session whose
 // createdAt is missing or more than 30 days old, so every live fixture
 // carries one, an hour old, as a real session document does.
 const CREATED_AT = {toDate: (): Date => new Date(Date.now() - 60 * 60 * 1000)};
 
 /**
  * Build a Firestore double serving a session document and a snapshot
- * document. expiresAt is omitted so getSession reads the session as live.
+ * document. expiresAt is omitted so resolveSession reads the session as live.
  * @param {DocumentData | undefined} sessionData The session document.
  * @param {DocumentData | undefined} snapshotData The snapshot/current doc.
  * @return {object} The double, plus a count of op writes.
@@ -78,9 +79,12 @@ function fakeDb(
     // The only subcollection this tool reaches for is "snapshot".
     collection: () => snapshotCol,
   };
-  const sessionCol: FakeColRef = {doc: () => sessionDoc};
+  const sessionCol = {
+    doc: () => sessionDoc,
+    where: whereToken(() => sessionDoc, () => sessionSnap),
+  };
   const db = {
-    collection: (): FakeColRef => sessionCol,
+    collection: () => sessionCol,
     runTransaction: async (
       fn: (tx: {
         get: (ref: unknown) => Promise<FakeSnap>;

@@ -13,6 +13,25 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.17.0',
+    date: 'December 22, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'Connect AI: each time your AI assistant uses a pairing code, it now gets its own key to your session, made for that pairing. A new code replaces the key before it, so one assistant or chat is connected at a time. After this update, assistants that were already connected need a new code from the AI panel in your app.',
+        ],
+      },
+      {
+        heading: 'Improvements',
+        items: [
+          'When a connection or a pairing code no longer works, your assistant is now told why and what to ask you for.',
+          'The Connect AI help page now says that using a new code disconnects the assistant or chat you paired before.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.16.5',
     date: 'December 21, 2026',
     sections: [

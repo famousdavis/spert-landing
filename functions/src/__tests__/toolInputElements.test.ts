@@ -30,7 +30,7 @@ jest.mock("firebase-admin/firestore", () => ({
   getFirestore: jest.fn(() => ({})),
 }));
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),

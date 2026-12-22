@@ -10,7 +10,7 @@
 // no tool here is gated by Read Mode.
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),
@@ -33,16 +33,17 @@ import type {DocumentData} from "firebase-admin/firestore";
 import {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
 import {Client} from "@modelcontextprotocol/sdk/client/index.js";
 import {InMemoryTransport} from "@modelcontextprotocol/sdk/inMemory.js";
-import {getSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
+import {resolveSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
 import {
   registerSchedulerTools,
   bulkCreateSectionsShape,
   bulkUpdateSectionsShape,
   deleteSectionsShape,
 } from "../mcp/tools/scheduler";
+import {finds} from "./fixtures/liveSession";
 
-const mockGetSession =
-  getSession as jest.MockedFunction<typeof getSession>;
+const mockResolveSession =
+  resolveSession as jest.MockedFunction<typeof resolveSession>;
 const mockWriteOpBatch =
   writeOpBatch as jest.MockedFunction<typeof writeOpBatch>;
 const mockIsBrowserConnected =
@@ -192,8 +193,8 @@ describe.each([
 
   test("queues the op verbatim, without Read Mode, and never reads the " +
     "snapshot", async () => {
-    mockGetSession.mockResolvedValue(
-      {consentRead: false} as unknown as DocumentData);
+    mockResolveSession.mockImplementation(finds(
+      {consentRead: false} as unknown as DocumentData, {id: "doc-id"}));
     const body = await call(tool, {sessionId: SID, ...payload});
     expect(body.status).toBe("success");
     expect(body.packed).toBe(count);
@@ -204,8 +205,8 @@ describe.each([
 
   test("passes a scenarioId through, and keeps the session id out of the op",
     async () => {
-      mockGetSession.mockResolvedValue(
-        {consentRead: true} as unknown as DocumentData);
+      mockResolveSession.mockImplementation(finds(
+        {consentRead: true} as unknown as DocumentData, {id: "doc-id"}));
       await call(tool, {sessionId: SID, scenarioId: "s2", ...payload});
       const sent = mockWriteOpBatch.mock.calls[0][2][0].payload;
       expect(sent).toEqual({scenarioId: "s2", ...payload});

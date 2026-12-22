@@ -3,11 +3,16 @@
 // See LICENSE file in the project root for full license text.
 
 import {z} from "zod";
-import type {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
+import type {
+  McpServer,
+  ToolCallback,
+} from "@modelcontextprotocol/sdk/server/mcp.js";
 import type {DocumentData, Firestore} from "firebase-admin/firestore";
-import {Timestamp} from "firebase-admin/firestore";
-import * as logger from "firebase-functions/logger";
-import {getSession, touchSession, isBrowserConnected} from "../session";
+import {claimPairingCode} from "../claim";
+import type {ClaimResult} from "../claim";
+import {logCaught, SessionError} from "../errors";
+import type {LiveSession} from "../liveSession";
+import {resolveSession, touchSession, isBrowserConnected} from "../session";
 import {RESOLVABLE_CODE} from "../pairingCode";
 
 // ── Shared response-envelope helpers ─────────────────────────────────────────
@@ -23,8 +28,30 @@ export const sessionNotFound = () =>
     status: "error",
     error: "session_not_found",
     message:
-      "Session not found or expired. Ask the user to reconnect via " +
-      "Connect AI in their SPERT Suite app.",
+      "This sessionId doesn't work. The session may have ended, or SPERT " +
+      "Suite may have been updated since you paired. Ask the user to open " +
+      "the AI panel in their SPERT Suite app (the button reads AI or Connect " +
+      "AI) and give you a new code.",
+  });
+
+export const sessionReplaced = () =>
+  ok({
+    status: "error",
+    error: "session_replaced",
+    message:
+      "This connection was replaced by a newer pairing, so this sessionId " +
+      "no longer works. If you have a newer sessionId from " +
+      "resolve_session_code, use it. Otherwise ask the user to open the AI " +
+      "panel in their SPERT Suite app (the button reads AI or Connect AI) " +
+      "and give you a new code. A new code disconnects whichever assistant " +
+      "or chat is paired now.",
+  });
+
+export const temporaryError = () =>
+  ok({
+    status: "error",
+    error: "internal",
+    message: "Temporary error; retry.",
   });
 
 export const readNotPermitted = () =>
@@ -62,6 +89,32 @@ export const writeNotPermitted = () =>
   });
 
 /**
+ * Envelope for a failed op write. This server's own errors say what they are;
+ * anything else is logged by status and answered with one fixed sentence, so
+ * Firestore's text (which can name a document) never reaches a reply.
+ *
+ * @param {unknown} e The caught error.
+ * @return {Envelope} The refusal envelope.
+ */
+export function writeFailure(e: unknown): Envelope {
+  if (e instanceof SessionError) {
+    if (e.code === "session_not_found") return sessionNotFound();
+    if (e.code === "write_not_permitted") return writeNotPermitted();
+    return ok({
+      status: "error",
+      error: "internal",
+      message: `Op write failed: ${e.message}`,
+    });
+  }
+  logCaught("op write", e);
+  return ok({
+    status: "error",
+    error: "internal",
+    message: "Op write failed; retry.",
+  });
+}
+
+/**
  * Envelope for a tool called against another app's session.
  *
  * @param {string} expected The calling app's id.
@@ -97,6 +150,72 @@ export function checkSessionAppId(
   const actual = (session.appId as string | undefined) ?? null;
   if (actual === null) return strict ? wrongApp(expectedAppId, null) : null;
   return actual === expectedAppId ? null : wrongApp(expectedAppId, actual);
+}
+
+// ── Session tools ───────────────────────────────────────────────────────────
+
+/** Finds the session a tool call is for, or the refusal to answer with. */
+export type SessionLoader =
+  () => Promise<{session: LiveSession} | {refusal: Envelope}>;
+
+type SessionShape = {sessionId: z.ZodString} & z.ZodRawShape;
+
+/**
+ * Register a tool that takes a sessionId. Every such tool goes through here.
+ *
+ * The published schema keeps `sessionId`, but the handler never receives it:
+ * it gets a loader for the session the value belongs to, and the other
+ * arguments. A handler calls the loader when it is ready to, so a size check
+ * can still refuse a call before any session is read.
+ *
+ * The outer catch is needed because the MCP SDK answers a thrown error with
+ * that error's own text.
+ *
+ * @param {McpServer} server MCP server to register on.
+ * @param {Firestore} db Admin Firestore instance.
+ * @param {string} name Tool name.
+ * @param {string} description Tool description.
+ * @param {SessionShape} shape Input shape, sessionId included.
+ * @param {Function} handler Receives the loader and the other arguments.
+ * @return {void}
+ */
+export function sessionTool<S extends SessionShape>(
+  server: McpServer,
+  db: Firestore,
+  name: string,
+  description: string,
+  shape: S,
+  handler: (
+    lookup: SessionLoader,
+    args: Omit<z.infer<z.ZodObject<S>>, "sessionId">,
+  ) => Promise<Envelope>,
+): void {
+  const callback = async (
+    {sessionId, ...args}: {sessionId: string} & Record<string, unknown>,
+  ): Promise<Envelope> => {
+    const lookup: SessionLoader = async () => {
+      try {
+        const found = await resolveSession(db, sessionId);
+        if (found.kind === "live") return {session: found.session};
+        return {
+          refusal: found.kind === "replaced" ?
+            sessionReplaced() : sessionNotFound(),
+        };
+      } catch (e: unknown) {
+        logCaught("session lookup", e);
+        return {refusal: temporaryError()};
+      }
+    };
+    try {
+      return await handler(
+        lookup, args as Omit<z.infer<z.ZodObject<S>>, "sessionId">,
+      );
+    } catch (e: unknown) {
+      logCaught(name, e);
+      return temporaryError();
+    }
+  };
+  server.tool(name, description, shape, callback as unknown as ToolCallback<S>);
 }
 
 // ── Op size ──────────────────────────────────────────────────────────────────
@@ -170,6 +289,40 @@ const READ_TOOLS =
   "storymap_get_product, scheduler_get_project or forecaster_get_project";
 
 /**
+ * What the assistant is told when a pairing code gives it no session.
+ *
+ * @param {ClaimResult} claim The refused claim.
+ * @return {Envelope} The refusal envelope.
+ */
+function claimRefused(
+  claim: Exclude<ClaimResult, {kind: "ok"}>,
+): Envelope {
+  switch (claim.kind) {
+  case "session_ended":
+    return ok({
+      status: "error",
+      error: "session_not_found",
+      message:
+        "The session behind this code has ended. Ask the user to open the " +
+        "AI panel in their SPERT Suite app (the button reads AI or Connect " +
+        "AI) and give you a new code.",
+    });
+  case "code_not_found":
+  case "code_expired":
+    return ok({
+      status: "error",
+      error: claim.kind,
+      message:
+        (claim.kind === "code_expired" && claim.used ?
+          "This code was already used, and a used code stops working about " +
+            "a minute after that. " : "") +
+        "Ask the user to close and reopen the AI panel in their SPERT Suite " +
+        "app and give you the new code.",
+    });
+  }
+}
+
+/**
  * Register the shared, app-agnostic session tools on an MCP server.
  *
  * @param {McpServer} server MCP server to register tools on.
@@ -183,124 +336,38 @@ export function registerSharedSessionTools(
   server.tool(
     "resolve_session_code",
     `Resolve a human-readable pairing code (e.g. CRANE-0384216791) into a
-session id. CALL THIS FIRST when the user gives you a pairing code. Codes are
-case-insensitive and single-use: an unused code expires in 15 minutes, and a
-used one stops working about a minute after it is first resolved. After
-resolving, call get_session_info.`,
+sessionId for the other tools. CALL THIS FIRST when the user gives you a
+pairing code. Codes are case-insensitive and single-use: an unused code
+expires in 15 minutes, and a used one stops working about a minute after it
+is first resolved. Every resolve returns a new sessionId: use it from now on,
+because any earlier one stops working. After resolving, call
+get_session_info.`,
     // Shape lives with mintCode: see RESOLVABLE_CODE in ../pairingCode.
     {code: z.string().regex(RESOLVABLE_CODE)},
     async ({code}) => {
-      const normalized = code.toUpperCase();
-      const ref = db.collection("pairing_codes").doc(normalized);
-      const generateNewCodeMsg =
-        "Ask the user to generate a new code from the Connect AI panel.";
-      const successMsg =
-        "Session resolved. Call get_session_info to learn what is open.";
       try {
-        const snap = await ref.get();
-
-        // Branch 1: the code does not exist.
-        if (!snap.exists) {
-          return ok({
-            status: "error",
-            error: "code_not_found",
-            message: generateNewCodeMsg,
-          });
-        }
-        const d = snap.data();
-        if (!d) {
-          return ok({
-            status: "error",
-            error: "code_not_found",
-            message: generateNewCodeMsg,
-          });
-        }
-
-        // Branch 2: expired or invalid expiresAt. Fail closed: missing or
-        // non-Timestamp expiresAt counts as expired. Runs before used.
-        const t = d.expiresAt;
-        const exp = t && typeof t.toDate === "function" ? t.toDate() : null;
-        if (!exp || exp < new Date()) {
-          return ok({
-            status: "error",
-            error: "code_expired",
-            message: generateNewCodeMsg,
-          });
-        }
-
-        // Branch 3: already claimed. Re-confirm against the linked
-        // session instead of erroring, so re-resolve calls are idempotent.
-        if (d.used) {
-          const session = await getSession(db, d.sessionId as string);
-          if (!session) {
-            // Branch 3b: the session has ended (gone or past 7-day expiry).
-            logger.warn(
-              "resolve_session_code re-confirm on ended session",
-              {sessionId: d.sessionId},
-            );
-            return sessionNotFound();
-          }
-          // Branch 3a: live session. Byte-identical to a first claim.
-          return ok({
-            status: "ok",
-            sessionId: d.sessionId,
-            message: successMsg,
-          });
-        }
-
-        // Branch 4: first claim. The transaction returns a discriminated
-        // result and never throws for expected outcomes.
-        const claim = await db.runTransaction(async (tx) => {
-          const fresh = await tx.get(ref);
-          const fd = fresh.exists ? fresh.data() : undefined;
-          // 4b: deleted between the plain read and the transaction.
-          if (!fd) return {kind: "deleted"} as const;
-          // 4c: another caller won the claim first (race loser).
-          if (fd.used) {
-            return {kind: "raceLoser", sessionId: fd.sessionId} as const;
-          }
-          // 4d: win the claim. AI-1 (2026-10-24 audit): also collapse the
-          // code's remaining life to a 60s grace window. A used code
-          // previously stayed resolvable for its full 15 minutes (branch 3
-          // re-returns the session id to ANY caller), so a leaked or
-          // shoulder-surfed code was a 15-minute bearer token. 60s still lets
-          // a legitimate client retry resolve once; after that branch 2
-          // (expired) closes it. (True zero-window single-use is stronger but
-          // would fail a network-retry — see the audit's AI-1 note.)
-          tx.update(ref, {
-            used: true,
-            expiresAt: Timestamp.fromMillis(Date.now() + 60_000),
-          });
-          return {kind: "claimed", sessionId: fd.sessionId} as const;
-        });
-
-        if (claim.kind === "deleted") {
-          // Same guidance as branch 1: the code is gone.
-          return ok({
-            status: "error",
-            error: "code_not_found",
-            message: generateNewCodeMsg,
-          });
-        }
-        // 4c race loser or 4d first claim: both resolve to success.
+        const claim = await claimPairingCode(db, code.toUpperCase());
+        if (claim.kind !== "ok") return claimRefused(claim);
         return ok({
           status: "ok",
-          sessionId: claim.sessionId,
-          message: successMsg,
+          sessionId: claim.token,
+          message:
+            "Session resolved. Call get_session_info to learn what is " +
+            "open. Use this sessionId from now on. Any earlier one stops " +
+            "working." + (claim.replaced ?
+              " An assistant or chat paired earlier is now disconnected. If " +
+              "the user doesn't recognise it, tell them." : ""),
         });
-      } catch {
-        // Transient/unexpected error from a live Firestore read. Expected
-        // error responses return inline above and never reach here.
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
+      } catch (e: unknown) {
+        logCaught("resolve_session_code", e);
+        return temporaryError();
       }
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "get_session_info",
     `Check session status and learn what is currently open: a product in SPERT
 Story Map, a project in SPERT Scheduler or SPERT Forecaster. Call this after
@@ -311,20 +378,12 @@ structure and entity ids (requires Read Mode — if not enabled, ask the user
 to turn it on in the Connect AI panel). Then use the app's fine-grained
 tools.`,
     {sessionId: z.string().uuid()},
-    async ({sessionId}) => {
-      let session: DocumentData | null;
+    async (lookup) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const session = found.session.data;
       try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      try {
-        await touchSession(db, sessionId);
+        await touchSession(found.session.ref);
       } catch {
         // non-fatal: presence refresh is best-effort
       }

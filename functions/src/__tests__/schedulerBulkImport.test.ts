@@ -11,7 +11,7 @@
 // (per-item cascades, outcome aggregation) is covered by the scheduler repo.
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),
@@ -30,11 +30,12 @@ jest.mock("firebase-functions/logger", () => ({
 }));
 
 import type {DocumentData} from "firebase-admin/firestore";
-import {getSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
+import {resolveSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
+import {finds} from "./fixtures/liveSession";
 
-const mockGetSession =
-  getSession as jest.MockedFunction<typeof getSession>;
+const mockResolveSession =
+  resolveSession as jest.MockedFunction<typeof resolveSession>;
 const mockWriteOpBatch =
   writeOpBatch as jest.MockedFunction<typeof writeOpBatch>;
 const mockIsBrowserConnected =
@@ -129,7 +130,7 @@ const milestone = {id: "m0", name: "M0", targetDate: "2025-03-01"};
 const edge = {fromActivityId: "a0", toActivityId: "a1"};
 
 beforeEach(() => {
-  mockGetSession.mockReset();
+  mockResolveSession.mockReset();
   mockWriteOpBatch.mockReset();
   mockIsBrowserConnected.mockReset();
   mockWriteOpBatch.mockResolvedValue({firstSeq: 1, lastSeq: 1});
@@ -138,7 +139,7 @@ beforeEach(() => {
 
 describe("scheduler_bulk_import — queue-time gates (criterion 3)", () => {
   test("all sections absent → empty_import, nothing written", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({});
     const res = await call(db, {sessionId: SID});
     expect(res.status).toBe("error");
@@ -147,7 +148,7 @@ describe("scheduler_bulk_import — queue-time gates (criterion 3)", () => {
   });
 
   test("deps without scenarioId → refused", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db, snapshotGet} = makeDb({});
     const res = await call(db, {sessionId: SID, dependencies: [edge]});
     expect(res.status).toBe("error");
@@ -158,7 +159,7 @@ describe("scheduler_bulk_import — queue-time gates (criterion 3)", () => {
   });
 
   test("deps + mode OFF → whole-call refusal, nothing written", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1", dependencyMode: false});
     const res = await call(db, {
       sessionId: SID,
@@ -172,7 +173,7 @@ describe("scheduler_bulk_import — queue-time gates (criterion 3)", () => {
   });
 
   test("deps + Read Mode OFF → read_not_permitted", async () => {
-    mockGetSession.mockResolvedValue(session(false));
+    mockResolveSession.mockImplementation(finds(session(false)));
     const {db} = makeDb({scenarioId: "s1", dependencyMode: true});
     const res = await call(db, {
       sessionId: SID,
@@ -184,7 +185,7 @@ describe("scheduler_bulk_import — queue-time gates (criterion 3)", () => {
   });
 
   test("deps + mode ON → packed, one composite op written", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1", dependencyMode: true});
     const res = await call(db, {
       sessionId: SID,
@@ -209,7 +210,7 @@ describe("scheduler_bulk_import — queue-time gates (criterion 3)", () => {
 
   test("no deps → ungated path (no Read Mode), one op written", async () => {
     // consentRead false proves the no-deps path skips the snapshot gate.
-    mockGetSession.mockResolvedValue(session(false));
+    mockResolveSession.mockImplementation(finds(session(false)));
     const {db, snapshotGet} = makeDb({});
     const res = await call(db, {
       sessionId: SID,

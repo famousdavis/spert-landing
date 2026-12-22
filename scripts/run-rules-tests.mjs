@@ -4,7 +4,11 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * Runs the Firestore Security Rules suite against the local emulator.
+ * Runs the Firestore Security Rules suite against the local emulator. With
+ * `--functions` it runs functions/emulator-tests/ instead: the MCP server's
+ * handlers against a real (emulated) Firestore. Those need functions/'s own
+ * node_modules, so they are a separate gate step, after `functions — install`,
+ * and never part of the rules suite that the rules deploy waits for.
  *
  * WHY A LAUNCHER RATHER THAN A PLAIN npm SCRIPT
  * ---------------------------------------------
@@ -118,6 +122,12 @@ if (javaBinDir === undefined) {
 const env = { ...process.env };
 if (javaBinDir) env.PATH = `${javaBinDir}:${env.PATH}`;
 
+const forFunctions = process.argv.includes('--functions');
+const project = forFunctions ? 'demo-spert-functions' : 'spert-suite';
+const command = forFunctions
+  ? 'npm --prefix functions exec -- jest --config functions/jest.emulator.config.js'
+  : 'vitest run --config vitest.rules.config.ts';
+
 const result = spawnSync(
   'firebase',
   [
@@ -125,10 +135,10 @@ const result = spawnSync(
     '--only',
     'firestore',
     '--project',
-    'spert-suite',
-    'vitest run --config vitest.rules.config.ts',
+    project,
+    command,
   ],
-  { stdio: 'inherit', env, shell: false },
+  { stdio: 'inherit', env, shell: false, cwd: join(import.meta.dirname, '..') },
 );
 
 if (result.error) {

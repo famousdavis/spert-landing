@@ -15,6 +15,7 @@ import {registerSharedSessionTools} from "../mcp/tools/shared";
 import {registerStorymapTools} from "../mcp/tools/storymap";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
 import {registerForecasterTools} from "../mcp/tools/forecaster";
+import {whereToken} from "./fixtures/liveSession";
 
 // Shared AI op-name registry (duplicated verbatim across repos; see
 // ai-op-contract.json). Both op-name lists live in the fixture so a future
@@ -63,7 +64,7 @@ const db = {} as unknown;
 // ── Handler-invocation shim (§3.5 [4]) ───────────────────────────────────────
 // The collision tests above only need tool NAMES. The appId-guard tests below
 // must actually RUN each handler, which means the db double has to behave like
-// Firestore: getSession() reads through it, and writeOpBatch() opens a
+// Firestore: resolveSession() reads through it, and writeOpBatch() opens a
 // transaction and appends to an "ops" subcollection. A `{}` double makes every
 // handler throw a TypeError that its own catch swallows into
 // {status: "error", error: "internal"} — which is never "wrong_app", so the
@@ -108,14 +109,14 @@ function capturingServer(): CapturingServer {
   return {tools, server};
 }
 
-// AI-4 (MCP 1.19.4): getSession and writeOpBatch refuse a session whose
+// AI-4 (MCP 1.19.4): resolveSession and writeOpBatch refuse a session whose
 // createdAt is missing or more than 30 days old, so every live fixture
 // carries one, an hour old, as a real session document does.
 const CREATED_AT = {toDate: (): Date => new Date(Date.now() - 60 * 60 * 1000)};
 
 /**
  * Build a Firestore double serving one session document, counting every
- * op-log write. expiresAt is deliberately ABSENT: getSession reads
+ * op-log write. expiresAt is deliberately ABSENT: resolveSession reads
  * data.expiresAt?.toDate?.(), which short-circuits to undefined when the key
  * is missing, so the session reads as live.
  * @param {DocumentData | undefined} sessionData Session doc, or undefined
@@ -138,7 +139,10 @@ function fakeDb(sessionData: DocumentData | undefined): {
   };
   const colRef: FakeColRef = {doc: () => docRef};
   const db = {
-    collection: (): FakeColRef => colRef,
+    collection: () => ({
+      ...colRef,
+      where: whereToken(() => docRef, () => snap),
+    }),
     // writeOpBatch appends via tx.set INSIDE the transaction, so without a
     // runTransaction that actually executes fn, the zero-op-write assertion
     // would pass whether or not the guard is placed correctly.
@@ -424,35 +428,6 @@ describe("consentWrite guard (§3.2) + refusal contract (§3.3)", () => {
     const body = await callTool(tools, "scheduler_create_milestone", SID_D);
     expect(body.status).toBe("write_not_permitted");
     expect(opWrites()).toBe(0);
-  });
-
-  test("the generic fallback interpolates the underlying message", async () => {
-    // writeOpBatch also throws a PERMANENT "Op batch too large: N (max 400)".
-    // Before this release, 19 Story Map sites discarded it behind a fixed
-    // "Op write failed; retry." — presenting a permanent refusal as
-    // transient. Assert the interpolation survives.
-    const {tools} = registerBothApps({
-      appId: "storymap",
-      consentRead: true,
-      consentWrite: true,
-      lastSeq: 0,
-    });
-    const handler = tools.get("storymap_bulk_create_releases") as Handler;
-    const res = await handler({
-      sessionId: SID_D,
-      releases: Array.from({length: 401}, (_, i) => ({
-        releaseId: `r${i}`,
-        name: `R${i}`,
-      })),
-    });
-    const body = JSON.parse(res.content[0].text);
-    // Either the tool caps the batch itself, or writeOpBatch throws and the
-    // catch block reports it verbatim. Both are acceptable; a bare
-    // "Op write failed; retry." is not.
-    if (body.status === "error" && body.error === "internal") {
-      expect(body.message).toMatch(/^Op write failed: /);
-      expect(body.message).not.toBe("Op write failed; retry.");
-    }
   });
 });
 

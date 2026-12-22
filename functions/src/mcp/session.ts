@@ -2,10 +2,18 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+import {createHash} from "crypto";
 import {FieldValue} from "firebase-admin/firestore";
-import type {DocumentData, Firestore} from "firebase-admin/firestore";
+import type {
+  DocumentData,
+  DocumentReference,
+  Firestore,
+} from "firebase-admin/firestore";
+import * as logger from "firebase-functions/logger";
+import {SessionError} from "./errors";
+import type {SessionLookup} from "./liveSession";
 
-const SESSION_COLLECTION = "anonymous_sessions";
+export const SESSION_COLLECTION = "anonymous_sessions";
 
 /**
  * AI-4: the hard limit on a Connect AI session's life, counted from its
@@ -62,25 +70,53 @@ function newExpiry(): Date {
 }
 
 /**
- * Load a session document, treating logically-expired sessions as absent
- * (TTL deletion can lag up to 72h behind expiresAt, and the hard-limit sweep
- * runs hourly).
+ * The form in which a session token is stored and looked up.
+ *
+ * @param {string} token The token an assistant holds.
+ * @return {string} Its SHA-256, in hex.
+ */
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Find the session a token belongs to. The token is made when a pairing code
+ * is resolved (claim.ts) and is separate from the session's document id, which
+ * stays between the browser and this server and finds nothing here.
+ *
+ * A session past its `expiresAt` or its hard limit counts as absent (TTL
+ * deletion can lag up to 72h behind expiresAt, and the hard-limit sweep runs
+ * hourly). Expiry is not final: a browser heartbeat that moves `expiresAt` on
+ * makes the session, and its token, usable again until the document is gone.
+ *
+ * Nothing is cached, so a replaced token is refused at its next call.
  *
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session document id.
- * @return {Promise<DocumentData | null>} Session data, or null if missing,
- *   past its expiresAt, or past its hard limit (see isSessionLive).
+ * @param {string} token The value a tool call carried as its sessionId.
+ * @return {Promise<SessionLookup>} The live session, or why there is none.
  */
-export async function getSession(
+export async function resolveSession(
   db: Firestore,
-  sessionId: string,
-): Promise<DocumentData | null> {
-  const snap = await db.collection(SESSION_COLLECTION).doc(sessionId).get();
-  if (!snap.exists) return null;
-  const data = snap.data();
-  if (!data) return null;
-  if (!isSessionLive(data, new Date())) return null;
-  return data;
+  token: string,
+): Promise<SessionLookup> {
+  const hash = hashToken(token);
+  const sessions = db.collection(SESSION_COLLECTION);
+  const now = new Date();
+  const current = await sessions.where("tokenHash", "==", hash).limit(2).get();
+  if (current.docs.length > 1) {
+    logger.error("mcpSpertSuite: one token matched two sessions; refused");
+    return {kind: "none"};
+  }
+  if (current.docs.length === 1) {
+    const {ref} = current.docs[0];
+    const data = current.docs[0].data();
+    return isSessionLive(data, now) ?
+      {kind: "live", session: {ref, data}} : {kind: "none"};
+  }
+  const previous =
+    await sessions.where("prevTokenHash", "==", hash).limit(1).get();
+  return previous.docs.some((d) => isSessionLive(d.data(), now)) ?
+    {kind: "replaced"} : {kind: "none"};
 }
 
 /**
@@ -88,15 +124,11 @@ export async function getSession(
  * AI presence via aiLastSeenAt (the field the browser reads to show the
  * "AI connected" indicator).
  *
- * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session document id.
+ * @param {DocumentReference} ref The session document.
  * @return {Promise<void>} Resolves when the update commits.
  */
-export async function touchSession(
-  db: Firestore,
-  sessionId: string,
-): Promise<void> {
-  await db.collection(SESSION_COLLECTION).doc(sessionId).update({
+export async function touchSession(ref: DocumentReference): Promise<void> {
+  await ref.update({
     lastActiveAt: FieldValue.serverTimestamp(),
     aiLastSeenAt: FieldValue.serverTimestamp(),
     expiresAt: newExpiry(),
@@ -125,7 +157,9 @@ export function isBrowserConnected(session: DocumentData): boolean {
  * @return {void}
  */
 export function assertWriteAllowed(data: DocumentData | undefined): void {
-  if (data?.consentWrite !== true) throw new Error("write_not_permitted");
+  if (data?.consentWrite !== true) {
+    throw new SessionError("write_not_permitted");
+  }
 }
 
 /**
@@ -135,7 +169,7 @@ export function assertWriteAllowed(data: DocumentData | undefined): void {
  * activity timestamps and expiry.
  *
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Target session.
+ * @param {DocumentReference} sessionRef The session document.
  * @param {Array<{op: string, payload: object}>} ops Ops to append.
  * @return {Promise<{firstSeq: number, lastSeq: number}>} The inclusive seq
  *   range assigned to the batch. An empty batch resolves to {firstSeq: 0,
@@ -143,23 +177,25 @@ export function assertWriteAllowed(data: DocumentData | undefined): void {
  */
 export async function writeOpBatch(
   db: Firestore,
-  sessionId: string,
+  sessionRef: DocumentReference,
   ops: Array<{op: string; payload: object}>,
 ): Promise<{firstSeq: number; lastSeq: number}> {
   if (!ops.length) return {firstSeq: 0, lastSeq: 0};
   if (ops.length > 400) {
-    throw new Error(`Op batch too large: ${ops.length} (max 400)`);
+    throw new SessionError(
+      "batch_too_large",
+      `Op batch too large: ${ops.length} (max 400)`,
+    );
   }
-  const sessionRef = db.collection(SESSION_COLLECTION).doc(sessionId);
   const exp = newExpiry();
   return await db.runTransaction(async (tx) => {
     const sessionDoc = await tx.get(sessionRef);
-    if (!sessionDoc.exists) throw new Error("session_not_found");
+    if (!sessionDoc.exists) throw new SessionError("session_not_found");
     const data = sessionDoc.data();
-    // The tools call getSession first, but this re-read is the one the write
+    // The tools call resolveSession first, but this re-read is the one the write
     // commits against: a session that passed its limit in between ends here.
     if (!data || !isSessionLive(data, new Date())) {
-      throw new Error("session_not_found");
+      throw new SessionError("session_not_found");
     }
     assertWriteAllowed(data);
     const currentSeq: number = (data?.lastSeq as number) ?? 0;

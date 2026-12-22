@@ -8,15 +8,16 @@
 // unknown appId gets neutral words that name all three read tools.
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(() => true),
 }));
 
 import type {DocumentData} from "firebase-admin/firestore";
-import {getSession} from "../mcp/session";
+import {resolveSession} from "../mcp/session";
 import {registerSharedSessionTools} from "../mcp/tools/shared";
+import {finds} from "./fixtures/liveSession";
 
 type ToolResult = {content: Array<{type: string; text: string}>};
 type Handler = (args: Record<string, unknown>) => Promise<ToolResult>;
@@ -47,8 +48,8 @@ registerSharedSessionTools({
 async function message(
   appId: unknown, openProductId: string | null,
 ): Promise<string> {
-  (getSession as jest.Mock).mockResolvedValue(
-    {appId, openProductId} as DocumentData);
+  (resolveSession as jest.Mock).mockImplementation(finds(
+    {appId, openProductId} as DocumentData));
   const result = await (handlers.get("get_session_info") as Handler)(
     {sessionId: SID});
   return JSON.parse(result.content[0]?.text ?? "{}").message;

@@ -8,6 +8,7 @@ import {getFirestore, FieldValue} from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
 import {WORD_LIST} from "./wordList";
 import {mintCode} from "./pairingCode";
+import {isSessionLive} from "./session";
 
 if (getApps().length === 0) initializeApp();
 
@@ -37,7 +38,9 @@ export const generatePairingCode = onCall(
       .collection("anonymous_sessions")
       .doc(sessionId)
       .get();
-    if (!sessionDoc.exists) {
+    // A session past its limits could not be claimed, so it gets no code.
+    const session = sessionDoc.data();
+    if (!session || !isSessionLive(session, new Date())) {
       throw new HttpsError("not-found", "Session not found or expired");
     }
 

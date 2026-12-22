@@ -7,16 +7,10 @@
 // shim: a fake McpServer records each tool handler by name, then we call
 // the resolve_session_code handler directly with a configurable mock db.
 //
-// Mock strategy (Option B): a per-test mock for the pairing_codes
-// collection plus a file-level mock of ../mcp/session, so getSession is
-// driven to a live session or null without an anonymous_sessions store.
-
-jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
-  touchSession: jest.fn(),
-  writeOpBatch: jest.fn(),
-  isBrowserConnected: jest.fn(),
-}));
+// The db double serves one code, one session and the session's other codes to
+// the claim transaction, and records its writes. The same behaviour against a
+// real Firestore, with the token used afterwards, is in
+// functions/emulator-tests/.
 
 jest.mock("firebase-functions/logger", () => ({
   warn: jest.fn(),
@@ -26,68 +20,55 @@ jest.mock("firebase-functions/logger", () => ({
   debug: jest.fn(),
 }));
 
-import {getSession} from "../mcp/session";
+import {hashToken} from "../mcp/session";
 import {registerSharedSessionTools} from "../mcp/tools/shared";
 import {Timestamp} from "firebase-admin/firestore";
 import {mintCode} from "../mcp/pairingCode";
 
-const mockGetSession = getSession as jest.MockedFunction<typeof getSession>;
-
 type ToolResult = {content: Array<{type: string; text: string}>};
 type Handler = (args: {code: string}) => Promise<ToolResult>;
-type Snap = {
-  exists: boolean;
-  data: () => Record<string, unknown> | undefined;
-};
+type Data = Record<string, unknown>;
+type Write = [string, string, Data?];
 
 /**
- * Build a minimal Firestore DocumentSnapshot stub.
- * @param {Record<string, unknown> | null} data Document data, or null to
- *   represent a non-existent document.
- * @return {Snap} A snapshot-shaped object exposing exists and data().
- */
-function snap(data: Record<string, unknown> | null): Snap {
-  return {
-    exists: data !== null,
-    data: () => (data === null ? undefined : data),
-  };
-}
-
-/**
- * Build a mock db for the pairing_codes collection with independently
- * configurable plain-read and transaction-read snapshots.
- * @param {object} opts Snapshot config (getSnap, getReject, txSnap).
- * @return {{db: object, txUpdate: jest.Mock}} The mock db plus the
- *   tx.update spy for asserting writes.
+ * A db double for the claim transaction. It throws on a read after a write,
+ * as Firestore does.
+ * @param {object} opts The code, the session, and other codes' ids.
+ * @return {{db: object, writes: Array}} The double and the writes made.
  */
 function makeDb(opts: {
-  getSnap?: Snap;
-  getReject?: Error;
-  txSnap?: Snap;
-}): {db: object; txUpdate: jest.Mock} {
-  const txUpdate = jest.fn();
-  const fakeTx = {
-    get: jest.fn(async () => opts.txSnap ?? opts.getSnap),
-    update: txUpdate,
-  };
-  const ref = {
-    get: jest.fn(async () => {
-      if (opts.getReject) throw opts.getReject;
-      return opts.getSnap;
-    }),
+  code?: Data;
+  session?: Data;
+  siblings?: string[];
+  fails?: Error;
+}): {db: object; writes: Write[]} {
+  const writes: Write[] = [];
+  const tx = {
+    get: async (ref: {path?: string}) => {
+      if (opts.fails) throw opts.fails;
+      if (writes.length) throw new Error("read after write");
+      if (!ref.path) {
+        return {docs: (opts.siblings ?? []).map((id) => (
+          {id, ref: {path: `pairing_codes/${id}`}}))};
+      }
+      const isCode = ref.path.startsWith("pairing_codes/");
+      return {data: () => isCode ? opts.code : opts.session};
+    },
+    update: (ref: {path: string}, data: Data) => {
+      writes.push(["update", ref.path, data]);
+    },
+    delete: (ref: {path: string}) => {
+      writes.push(["delete", ref.path]);
+    },
   };
   const db = {
-    collection: jest.fn((name: string) => {
-      if (name !== "pairing_codes") {
-        throw new Error("unexpected collection: " + name);
-      }
-      return {doc: jest.fn(() => ref)};
+    collection: (name: string) => ({
+      doc: (id: string) => ({path: `${name}/${id}`}),
+      where: () => ({}),
     }),
-    runTransaction: jest.fn(
-      async (fn: (tx: typeof fakeTx) => unknown) => fn(fakeTx),
-    ),
+    runTransaction: async (fn: (t: typeof tx) => unknown) => fn(tx),
   };
-  return {db, txUpdate};
+  return {db, writes};
 }
 
 /**
@@ -129,130 +110,173 @@ const FUTURE = {toDate: () => new Date(Date.now() + 60_000)};
 const PAST = {toDate: () => new Date(Date.now() - 60_000)};
 const SID = "11111111-1111-1111-1111-111111111111";
 const SUCCESS_MSG =
-  "Session resolved. Call get_session_info to learn what is open.";
+  "Session resolved. Call get_session_info to learn what is open. Use this " +
+  "sessionId from now on. Any earlier one stops working.";
+const NEW_CODE = "Ask the user to close and reopen the AI panel in their " +
+  "SPERT Suite app and give you the new code.";
+const USED_EXPIRED = "This code was already used, and a used code stops " +
+  "working about a minute after that. Ask the user to close and reopen the " +
+  "AI panel in their SPERT Suite app and give you the new code.";
+const ENDED = "The session behind this code has ended. Ask the user to open " +
+  "the AI panel in their SPERT Suite app (the button reads AI or Connect AI) " +
+  "and give you a new code.";
+const DISCONNECTED = " An assistant or chat paired earlier is now " +
+  "disconnected. If the user doesn't recognise it, tell them.";
+const LIVE = {createdAt: {toDate: () => new Date(Date.now() - 3_600_000)}};
+const CODE = "CRANE-0384216791";
 
-beforeEach(() => {
-  mockGetSession.mockReset();
-});
-
-describe("resolve_session_code idempotency", () => {
-  test("1: unknown code returns code_not_found", async () => {
-    const {db} = makeDb({getSnap: snap(null)});
-    const body = await call(db, "UNKNOWN-0000");
-    expect(body.status).toBe("error");
-    expect(body.error).toBe("code_not_found");
-  });
-
-  test("2: expired code (used:false) returns code_expired", async () => {
-    const {db} = makeDb({
-      getSnap: snap({expiresAt: PAST, used: false, sessionId: SID}),
+describe("resolve_session_code", () => {
+  test.each([
+    ["an unknown code", undefined, "code_not_found", NEW_CODE],
+    ["an expired unused code", {expiresAt: PAST, used: false}, "code_expired",
+      NEW_CODE],
+    ["an expired used code", {expiresAt: PAST, used: true}, "code_expired",
+      USED_EXPIRED],
+    ["a code with no expiresAt", {used: false}, "code_expired", NEW_CODE],
+    ["a malformed expiresAt", {expiresAt: "2026-01-01"}, "code_expired",
+      NEW_CODE],
+    ["a code naming no session", {expiresAt: FUTURE}, "session_not_found",
+      ENDED],
+  ])("refuses %s and writes nothing", async (_name, code, error, message) => {
+    const {db, writes} = makeDb({
+      code: code && {sessionId: _name.includes("naming") ? undefined : SID,
+        ...code},
+      session: LIVE,
     });
-    const body = await call(db, "CRANE-0001");
-    expect(body.error).toBe("code_expired");
+    const body = await call(db, CODE);
+    expect(body).toEqual({status: "error", error, message});
+    expect(writes).toEqual([]);
   });
 
-  test("3: expired code (used:true) returns code_expired and never " +
-    "calls getSession", async () => {
-    const {db} = makeDb({
-      getSnap: snap({expiresAt: PAST, used: true, sessionId: SID}),
-    });
-    const body = await call(db, "CRANE-0002");
-    expect(body.error).toBe("code_expired");
-    expect(mockGetSession).not.toHaveBeenCalled();
-  });
-
-  test("4: valid unused code is claimed: used:true and a 60s grace expiry",
-    async () => {
-      const {db, txUpdate} = makeDb({
-        getSnap: snap({expiresAt: FUTURE, used: false, sessionId: SID}),
+  test.each([
+    ["gone", undefined],
+    ["past its expiresAt", {...LIVE, expiresAt: PAST}],
+    ["past its hard limit", {createdAt: {toDate: () => new Date(0)}}],
+  ])("a session that is %s refuses the claim and leaves the code unused",
+    async (_name, session) => {
+      const {db, writes} = makeDb({
+        code: {expiresAt: FUTURE, used: false, sessionId: SID}, session,
       });
-      const before = Date.now();
-      const body = await call(db, "CRANE-0003");
-      expect(body.status).toBe("ok");
-      expect(body.sessionId).toBe(SID);
-      // AI-1: a claimed code no longer stays resolvable for its full 15
-      // minutes; its expiry collapses to about a minute from the claim.
-      expect(txUpdate).toHaveBeenCalledWith(expect.anything(), {
-        used: true,
-        expiresAt: expect.any(Timestamp),
-      });
-      const expiry = (txUpdate.mock.calls[0][1].expiresAt as Timestamp)
-        .toMillis();
-      expect(expiry).toBeGreaterThanOrEqual(before + 60_000);
-      expect(expiry).toBeLessThanOrEqual(Date.now() + 60_000);
+      expect(await call(db, CODE)).toEqual(
+        {status: "error", error: "session_not_found", message: ENDED});
+      expect(writes).toEqual([]);
     });
 
-  test("5: valid used code with a live session re-confirms with no write",
-    async () => {
-      mockGetSession.mockResolvedValue({consentWrite: true});
-      const {db, txUpdate} = makeDb({
-        getSnap: snap({expiresAt: FUTURE, used: true, sessionId: SID}),
-      });
-      const body = await call(db, "CRANE-0004");
-      expect(body.status).toBe("ok");
-      expect(body.sessionId).toBe(SID);
-      expect(body.message).toBe(SUCCESS_MSG);
-      expect(txUpdate).not.toHaveBeenCalled();
+  test("first use: a new token, its hash stored, a 60 s window, and the " +
+    "session's other codes deleted", async () => {
+    const {db, writes} = makeDb({
+      code: {expiresAt: FUTURE, used: false, sessionId: SID},
+      session: {...LIVE, tokenHash: "old"},
+      siblings: [CODE, "OTTER-1111111111"],
     });
-
-  test("6: valid used code with an ended session returns " +
-    "session_not_found", async () => {
-    mockGetSession.mockResolvedValue(null);
-    const {db} = makeDb({
-      getSnap: snap({expiresAt: FUTURE, used: true, sessionId: SID}),
-    });
-    const body = await call(db, "CRANE-0005");
-    expect(body.status).toBe("error");
-    expect(body.error).toBe("session_not_found");
+    const before = Date.now();
+    const body = await call(db, CODE.toLowerCase());
+    expect([body.status, body.message])
+      .toEqual(["ok", SUCCESS_MSG + DISCONNECTED]);
+    expect(body.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.sessionId).not.toBe(SID);
+    expect(writes).toEqual([
+      ["update", `pairing_codes/${CODE}`,
+        {used: true, expiresAt: expect.any(Timestamp)}],
+      ["update", `anonymous_sessions/${SID}`, {
+        tokenHash: hashToken(body.sessionId as string),
+        prevTokenHash: "old",
+      }],
+      ["delete", "pairing_codes/OTTER-1111111111"],
+    ]);
+    const expiry = (writes[0][2]?.expiresAt as Timestamp).toMillis();
+    expect(expiry).toBeGreaterThanOrEqual(before + 60_000);
+    expect(expiry).toBeLessThanOrEqual(Date.now() + 60_000);
   });
 
-  test("7: race loser (plain used:false, tx used:true) succeeds with no " +
-    "write", async () => {
-    const {db, txUpdate} = makeDb({
-      getSnap: snap({expiresAt: FUTURE, used: false, sessionId: SID}),
-      txSnap: snap({expiresAt: FUTURE, used: true, sessionId: SID}),
+  test("a retry within the window: another new token, and the code is not " +
+    "written again", async () => {
+    const {db, writes} = makeDb({
+      code: {expiresAt: FUTURE, used: true, sessionId: SID}, session: LIVE,
     });
-    const body = await call(db, "CRANE-0006");
+    const body = await call(db, CODE);
     expect(body.status).toBe("ok");
-    expect(body.sessionId).toBe(SID);
-    expect(body.message).toBe(SUCCESS_MSG);
-    expect(txUpdate).not.toHaveBeenCalled();
+    expect(writes).toEqual([["update", `anonymous_sessions/${SID}`, {
+      tokenHash: hashToken(body.sessionId as string), prevTokenHash: null,
+    }]]);
   });
 
-  test("8: missing expiresAt is treated as expired (fail-closed)",
-    async () => {
-      const {db} = makeDb({getSnap: snap({used: false, sessionId: SID})});
-      const body = await call(db, "CRANE-0007");
-      expect(body.error).toBe("code_expired");
-    });
-
-  test("8b: non-Timestamp expiresAt is expired without throwing",
-    async () => {
+  test.each([
+    ["the session's first pairing", false, undefined, ""],
+    ["a new code that replaces a token", false, "old", DISCONNECTED],
+    ["a second resolve of the same code", true, "old", ""],
+  ])("%s: whether the reply says an earlier assistant is disconnected",
+    async (_name, used, tokenHash, extra) => {
       const {db} = makeDb({
-        getSnap: snap({expiresAt: "2026-01-01", used: false}),
+        code: {expiresAt: FUTURE, used, sessionId: SID},
+        session: tokenHash ? {...LIVE, tokenHash} : LIVE,
       });
-      const body = await call(db, "CRANE-0008");
-      expect(body.status).toBe("error");
-      expect(body.error).toBe("code_expired");
+      expect((await call(db, CODE)).message).toBe(SUCCESS_MSG + extra);
     });
 
-  test("9: doc deleted before the tx re-read returns code_not_found",
-    async () => {
-      const {db, txUpdate} = makeDb({
-        getSnap: snap({expiresAt: FUTURE, used: false, sessionId: SID}),
-        txSnap: snap(null),
-      });
-      const body = await call(db, "CRANE-0009");
-      expect(body.status).toBe("error");
-      expect(body.error).toBe("code_not_found");
-      expect(txUpdate).not.toHaveBeenCalled();
+  describe("a transaction Firestore has already closed", () => {
+    const refusal = (text: string) =>
+      Object.assign(new Error(`3 INVALID_ARGUMENT: ${text}`), {code: 3});
+    const CLOSED = "Transaction is invalid or closed.";
+
+    /**
+     * Claim a code while the given errors are thrown, one per run.
+     * @param {string} where The step that fails: a read, or the commit.
+     * @param {Error[]} errors The errors, in order.
+     * @return {Promise<object>} The reply and how many runs it took.
+     */
+    async function claimWith(where: "read" | "commit", errors: Error[]) {
+      const left = [...errors];
+      let runs = 0;
+      const opts = {
+        code: {expiresAt: FUTURE, used: false, sessionId: SID}, session: LIVE,
+      };
+      const {db} = makeDb(opts);
+      const run = async (fn: (t: unknown) => unknown) => {
+        runs++;
+        const fails = left.shift();
+        const once = makeDb(where === "read" ? {...opts, fails} : opts).db as
+          {runTransaction: (f: typeof fn) => Promise<unknown>};
+        const result = await once.runTransaction(fn);
+        if (fails) throw fails;
+        return result;
+      };
+      const body = await call({...db, runTransaction: run}, CODE);
+      return {body, runs};
+    }
+    const FAILED = {
+      status: "error", error: "internal", message: "Temporary error; retry.",
+    };
+
+    test("on a read: the claim is run again and gives a token", async () => {
+      const {body, runs} = await claimWith("read", [refusal(CLOSED)]);
+      expect([body.status, runs]).toEqual(["ok", 2]);
+      expect(body.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     });
 
-  test("10: a transient ref.get() error returns internal", async () => {
-    const {db} = makeDb({getReject: new Error("firestore unavailable")});
-    const body = await call(db, "CRANE-0010");
-    expect(body.status).toBe("error");
-    expect(body.error).toBe("internal");
+    test("on a read every time: three runs, then the fixed sentence",
+      async () => {
+        const always = Array.from({length: 9}, () => refusal(CLOSED));
+        expect(await claimWith("read", always))
+          .toEqual({body: FAILED, runs: 3});
+      });
+
+    test("on the commit: not run again", async () => {
+      expect(await claimWith("commit", [refusal(CLOSED)]))
+        .toEqual({body: FAILED, runs: 1});
+    });
+
+    test("any other refusal of a read: not run again", async () => {
+      expect(await claimWith("read", [refusal("something else")]))
+        .toEqual({body: FAILED, runs: 1});
+    });
+  });
+
+  test("a Firestore error gets the fixed sentence", async () => {
+    const {db} = makeDb({fails: new Error(`5 NOT_FOUND: ${SID}`)});
+    expect(await call(db, CODE)).toEqual({
+      status: "error", error: "internal", message: "Temporary error; retry.",
+    });
   });
 });
 

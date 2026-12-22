@@ -475,6 +475,9 @@ export default function ConnectAiPage() {
               first used, and expires after 15 minutes if unused.
             </li>
             <li>
+              One chat at a time: using a new code disconnects the assistant or chat you paired before.
+            </li>
+            <li>
               It works only with the project you connected it from, and only in the ways you allowed. In{' '}
               {formatName('SPERT® Forecaster')} it follows the project you are viewing.
             </li>

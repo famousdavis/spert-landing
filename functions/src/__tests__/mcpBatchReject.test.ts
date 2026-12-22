@@ -24,11 +24,13 @@ jest.mock("firebase-admin/firestore", () => ({
     throw new Error(SENTINEL);
   }),
 }));
+jest.mock("firebase-functions/logger", () => ({info: jest.fn()}));
 jest.mock("../mcp/rateLimit", () => ({
   checkIpRateLimit: jest.fn(() => true),
 }));
 
 import {getFirestore} from "firebase-admin/firestore";
+import * as logger from "firebase-functions/logger";
 import {mcpSpertSuite} from "../mcp/index";
 
 type Res = {
@@ -93,3 +95,27 @@ describe("mcpSpertSuite batch rejection (AI-1)", () => {
     expect(getFirestore).toHaveBeenCalledTimes(1);
   });
 });
+
+test.each([
+  ["203.0.113.7", 1],
+  ["198.51.100.4, 203.0.113.7,10.0.0.1", 3],
+  [undefined, 0],
+])("logs how many forwarding entries a call has, and no address (%s)",
+  async (forwarded, count) => {
+    (logger.info as jest.Mock).mockReset();
+    await (mcpSpertSuite as unknown as
+      (q: unknown, s: unknown) => Promise<void>)({
+      method: "POST",
+      headers: {"x-forwarded-for": forwarded, "host": "a.example"},
+      hostname: "b.example",
+      socket: {remoteAddress: "203.0.113.7"},
+      body: [CALL],
+    }, makeRes());
+    expect((logger.info as jest.Mock).mock.calls).toEqual([
+      ["mcpSpertSuite forwarding", {
+        forwardedForEntries: count,
+        hostHeader: "a.example",
+        reqHostname: "b.example",
+      }],
+    ]);
+  });
