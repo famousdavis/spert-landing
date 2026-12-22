@@ -8,6 +8,7 @@ import {getFirestore, FieldValue} from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
 import {WORD_LIST} from "./wordList";
 import {mintCode} from "./pairingCode";
+import {checkPairingCodeLimit} from "./rateLimit";
 import {isSessionLive} from "./session";
 
 if (getApps().length === 0) initializeApp();
@@ -31,6 +32,12 @@ export const generatePairingCode = onCall(
     const {sessionId} = (request.data ?? {}) as {sessionId?: string};
     if (!sessionId || !/^[0-9a-f-]{36}$/i.test(sessionId)) {
       throw new HttpsError("invalid-argument", "Invalid sessionId");
+    }
+    if (!checkPairingCodeLimit(sessionId)) {
+      throw new HttpsError(
+        "resource-exhausted",
+        "Too many requests this minute. Wait 60 seconds.",
+      );
     }
 
     const db = getFirestore();

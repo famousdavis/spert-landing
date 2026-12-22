@@ -385,19 +385,18 @@ describe("appId guard (§3.4) — behaviour, not just presence", () => {
     expect(opWrites()).toBe(1);
   });
 
-  test("a session with NO appId is accepted (strict: false)", async () => {
-    // D8: both siblings pass strict: false, because browser builds predating
-    // the appId rollout write no appId. An inverted third argument would
-    // refuse every already-paired session — a count-only grep cannot see it.
-    const {tools} = registerBothApps({
+  test("a session with NO appId is refused by both apps", async () => {
+    // firestore.rules requires one on create, so no app's session lacks it.
+    const {tools, opWrites} = registerBothApps({
       consentRead: true,
       consentWrite: true,
       lastSeq: 0,
     });
     const sm = await callTool(tools, "storymap_create_theme", SID_C);
-    expect(sm.status).toBe("success");
+    expect(sm.status).toBe("wrong_app");
     const sch = await callTool(tools, "scheduler_create_milestone", SID_C);
-    expect(sch.status).toBe("success");
+    expect(sch.status).toBe("wrong_app");
+    expect(opWrites()).toBe(0);
   });
 });
 

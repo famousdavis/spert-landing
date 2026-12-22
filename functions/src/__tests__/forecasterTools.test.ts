@@ -5,10 +5,8 @@
 // SPERT Forecaster's three MCP tools are READ-ONLY. These tests pin the two
 // things that cannot be checked by reading the file:
 //
-//   1. forecaster_get_project refuses a session with NO appId (strict: true),
-//      unlike both siblings, which tolerate one. The Firestore create rule
-//      allows appId via hasOnly rather than requiring it via hasAll, so an
-//      appId-less session is some other app's and must not be readable here.
+//   1. forecaster_get_project refuses a session that is not Forecaster's own,
+//      one with no appId included, as every app tool does.
 //   2. The distribution list stays equal to the client's DISTRIBUTION_TYPES.
 //      The two repos share no package, so it is duplicated rather than
 //      imported — the same cross-repo pattern as ai-op-contract.json — and
@@ -154,8 +152,8 @@ describe("registration", () => {
   });
 });
 
-describe("forecaster_get_project — appId is strict (D9)", () => {
-  test("REFUSES a session with no appId, unlike the siblings", async () => {
+describe("forecaster_get_project — the app check (D9)", () => {
+  test("refuses a session with no appId", async () => {
     const {tools, opWrites} = registerAgainst({consentRead: true});
     const body = await call(tools, "forecaster_get_project", {sessionId: SID});
     expect(body.status).toBe("wrong_app");

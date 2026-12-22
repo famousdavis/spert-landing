@@ -14,6 +14,7 @@ import {logCaught, SessionError} from "../errors";
 import type {LiveSession} from "../liveSession";
 import {resolveSession, touchSession, isBrowserConnected} from "../session";
 import {RESOLVABLE_CODE} from "../pairingCode";
+import {repeatable} from "../sessionFields";
 
 // ── Shared response-envelope helpers ─────────────────────────────────────────
 // Every SPERT Suite MCP tool wraps its JSON body in this envelope. Extracted so
@@ -131,25 +132,20 @@ export const wrongApp = (expected: string, actual: string | null) =>
   });
 
 /**
- * Refuse a session belonging to a different app.
- *
- * strict: false tolerates a missing appId, which sessions created by
- * browser builds predating the appId rollout do not carry. strict: true is
- * for apps whose sessions have always written one.
+ * Refuse a session that is not the calling app's, one with no appId included.
+ * Every app tool runs this; get_session_info, which belongs to no app, does
+ * not. The refusal names the session's app only when it is a known one.
  *
  * @param {DocumentData} session The loaded session document.
  * @param {string} expectedAppId The calling app's id.
- * @param {boolean} strict True to refuse a missing appId.
  * @return {Envelope | null} A refusal envelope, or null to proceed.
  */
 export function checkSessionAppId(
   session: DocumentData,
   expectedAppId: string,
-  strict: boolean,
 ): Envelope | null {
-  const actual = (session.appId as string | undefined) ?? null;
-  if (actual === null) return strict ? wrongApp(expectedAppId, null) : null;
-  return actual === expectedAppId ? null : wrongApp(expectedAppId, actual);
+  return session.appId === expectedAppId ?
+    null : wrongApp(expectedAppId, repeatable(session, "appId"));
 }
 
 // ── Session tools ───────────────────────────────────────────────────────────
@@ -278,8 +274,8 @@ export const MAX_TOOL_INPUT_ELEMENTS = 6_000;
 
 // What get_session_info says for each app with MCP tools (index.ts registers
 // three): the word for the work that is open, and the tool that reads it.
-// Looked up as an own property, so an appId such as "__proto__" gets the
-// neutral reply that names all three read tools.
+// Looked up as an own property. A session whose app has no entry, or whose
+// appId is not a known one, gets the neutral reply naming all three read tools.
 const OPEN_WORK_BY_APP_ID: Record<string, {noun: string; readTool: string}> = {
   storymap: {noun: "product", readTool: "storymap_get_product"},
   scheduler: {noun: "project", readTool: "scheduler_get_project"},
@@ -387,7 +383,7 @@ tools.`,
       } catch {
         // non-fatal: presence refresh is best-effort
       }
-      const appId = (session.appId as string | undefined) ?? null;
+      const appId = repeatable(session, "appId");
       const inApp = appId ? ` in ${appId}` : "";
       const work = appId !== null &&
         Object.prototype.hasOwnProperty.call(OPEN_WORK_BY_APP_ID, appId) ?
@@ -396,7 +392,9 @@ tools.`,
         "— if off, ask the user to enable it in the Connect AI panel), " +
         "then use the app's fine-grained create/update tools.";
       let message: string;
-      if (session.openProductId) {
+      // From the stored value, so an id too long to repeat is still "open".
+      const stored: unknown = session.openProductId;
+      if (typeof stored === "string" && stored !== "") {
         message = work ?
           `A ${work.noun} is open${inApp}. Use that app's tools to build or ` +
             `edit. To add to or edit the existing ${work.noun}, first call ` +
@@ -414,11 +412,11 @@ tools.`,
       return ok({
         status: "ok",
         appId,
-        openProductId: session.openProductId ?? null,
+        openProductId: repeatable(session, "openProductId"),
         consentWrite: session.consentWrite,
         consentRead: session.consentRead,
         browserConnected: isBrowserConnected(session),
-        appVersion: session.appVersion,
+        appVersion: repeatable(session, "appVersion"),
         message,
       });
     },

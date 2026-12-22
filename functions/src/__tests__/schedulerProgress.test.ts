@@ -56,7 +56,9 @@ const SID = "00000000-0000-4000-8000-000000000000";
  * @return {DocumentData} A session-shaped stub.
  */
 function session(consentRead: boolean): DocumentData {
-  return {consentRead, connected: {browser: true}} as unknown as DocumentData;
+  return {
+    appId: "scheduler", consentRead, connected: {browser: true},
+  } as unknown as DocumentData;
 }
 
 /**
