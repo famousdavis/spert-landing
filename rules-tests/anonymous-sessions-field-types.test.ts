@@ -12,7 +12,9 @@
  * refused heartbeat ends the session in that browser, so a red here means the
  * rule is wrong, not the app.
  *
- * The second half is what the rules refuse, each beside a must-allow.
+ * The second half is what the rules refuse, each beside a must-allow. Its last
+ * two blocks are what belongs to the server alone: the token hashes, the write
+ * consent once given, the list of sessions, and deleting one.
  */
 
 import { readFileSync } from 'node:fs';
@@ -24,8 +26,12 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  collection,
+  deleteDoc,
   deleteField,
   doc,
+  getDoc,
+  getDocs,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -231,5 +237,46 @@ describe.each(['lastActiveAt', 'browserConnectedAt'])('%s is a timestamp', (fiel
   it('DENIED: removing it on update', async () => {
     await seed();
     await assertFails(update({ [field]: deleteField() }));
+  });
+});
+
+describe('the token hashes and the write consent are not the browser\'s to set', () => {
+  const HASH = 'a'.repeat(64);
+  const OTHER = 'b'.repeat(64);
+  /** A paired session, as the server leaves it. */
+  const paired = () => seed({ tokenHash: HASH, prevTokenHash: HASH });
+
+  it('ALLOWED: an update of one field that is the browser\'s, on a paired session', async () => {
+    await paired();
+    await assertSucceeds(update({ consentRead: true }));
+  });
+
+  it.each([['tokenHash', OTHER], ['prevTokenHash', OTHER], ['consentWrite', false]])(
+    'DENIED: an update that changes %s', async (field, value) => {
+      await paired();
+      await assertFails(update({ [field]: value }));
+    });
+
+  it('create: ALLOWED without tokenHash, DENIED with it', async () => {
+    await assertFails(create(createDoc({ tokenHash: HASH })));
+    await assertSucceeds(create(createDoc()));
+  });
+});
+
+describe('a session is read by its id, never listed, and never deleted by a browser', () => {
+  const list = () => getDocs(collection(
+    testEnv.unauthenticatedContext().firestore() as unknown as Firestore,
+    'anonymous_sessions',
+  ));
+
+  it('ALLOWED: get. DENIED: list', async () => {
+    await seed();
+    await assertSucceeds(getDoc(ref()));
+    await assertFails(list());
+  });
+
+  it('DENIED: delete', async () => {
+    await seed();
+    await assertFails(deleteDoc(ref()));
   });
 });
