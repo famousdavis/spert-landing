@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 // The two callables a browser uses without signing in: generatePairingCode,
-// and the request limit of teardownAiSession.
+// and teardownAiSession's request limit and order of work.
 
 jest.mock("firebase-admin/app", () => ({
   initializeApp: jest.fn(),
@@ -36,6 +36,12 @@ const newId = () =>
 
 let docs: Map<string, DocumentData>;
 let reads: number;
+/** The paths read through a transaction. */
+let txReads: string[];
+/** What a teardown did, in order. */
+let steps: string[];
+/** Runs once, before the next transaction starts. */
+let beforeTransaction: () => Promise<unknown>;
 
 /**
  * A document double over `docs`.
@@ -45,11 +51,27 @@ let reads: number;
 function docAt(path: string) {
   return {
     path,
+    id: path.split("/").pop(),
     get: async () => {
       reads++;
-      return {exists: docs.has(path), data: () => docs.get(path)};
+      // Taken now: a snapshot does not change with a later write or delete.
+      const data = docs.get(path);
+      return {exists: data !== undefined, data: () => data};
     },
-    collection: () => ({listDocuments: async () => []}),
+    delete: async () => {
+      // Takes effect a step later, so a caller that does not wait for it is
+      // seen to go on first.
+      await Promise.resolve();
+      steps.push(`delete ${path}`);
+      docs.delete(path);
+    },
+    collection: (name: string) => ({
+      listDocuments: async () => {
+        steps.push(`list ${name}`);
+        return [...docs.keys()]
+          .filter((p) => p.startsWith(`${path}/${name}/`)).map(docAt);
+      },
+    }),
   };
 }
 
@@ -58,6 +80,9 @@ type DocDouble = ReturnType<typeof docAt>;
 beforeEach(() => {
   docs = new Map();
   reads = 0;
+  txReads = [];
+  steps = [];
+  beforeTransaction = async () => undefined;
   jest.useFakeTimers({now: NOW});
   let n = 0;
   (mintCode as jest.Mock).mockReset()
@@ -65,13 +90,32 @@ beforeEach(() => {
   (getFirestore as jest.Mock).mockReturnValue({
     collection: (name: string) => ({
       doc: (id: string) => docAt(`${name}/${id}`),
+      where: (field: string, _op: string, value: unknown) => ({
+        get: async () => {
+          steps.push(`list ${name}`);
+          return {docs: [...docs]
+            .filter(([p, d]) => p.startsWith(`${name}/`) && d[field] === value)
+            .map(([p]) => ({ref: docAt(p)}))};
+        },
+      }),
     }),
-    runTransaction: async (fn: (tx: unknown) => Promise<void>) => fn({
-      get: (ref: DocDouble) => ref.get(),
-      set: (ref: DocDouble, data: DocumentData) => docs.set(ref.path, data),
-    }),
+    runTransaction: async (fn: (tx: unknown) => Promise<void>) => {
+      const before = beforeTransaction;
+      beforeTransaction = async () => undefined;
+      await before();
+      return fn({
+        getAll: (...refs: DocDouble[]) => {
+          txReads.push(...refs.map((r) => r.path));
+          return Promise.all(refs.map((r) => r.get()));
+        },
+        set: (ref: DocDouble, data: DocumentData) => docs.set(ref.path, data),
+      });
+    },
     batch: () => ({
-      delete: (ref: DocDouble) => docs.delete(ref.path),
+      delete: (ref: DocDouble) => {
+        steps.push(`delete ${ref.path}`);
+        docs.delete(ref.path);
+      },
       commit: async () => undefined,
     }),
   });
@@ -99,7 +143,21 @@ describe("generatePairingCode", () => {
     if (session) docs.set(`anonymous_sessions/${id}`, session);
     await expect(call(generatePairingCode, id))
       .rejects.toEqual(refusedWith("not-found"));
-    expect(mintCode).not.toHaveBeenCalled();
+    expect([...docs.keys()]).toEqual(session ? [`anonymous_sessions/${id}`] : []);
+  });
+
+  test("makes no code when a teardown ends the session just before the " +
+    "code is stored", async () => {
+    const id = newId();
+    docs.set(`anonymous_sessions/${id}`, LIVE);
+    beforeTransaction = () => call(
+      teardownAiSession as typeof generatePairingCode, id);
+    await expect(call(generatePairingCode, id))
+      .rejects.toEqual(refusedWith("not-found"));
+    expect(steps).toContain(`delete anonymous_sessions/${id}`);
+    // A read made beside the transaction would not hold against a teardown.
+    expect(txReads).toContain(`anonymous_sessions/${id}`);
+    expect(docs.size).toBe(0);
   });
 
   test("stores an unused code for the session, good for 15 minutes",
@@ -151,4 +209,26 @@ describe.each([
       jest.setSystemTime(NOW + 60_001);
       await expect(call(fn, id)).resolves.toBeDefined();
     });
+});
+
+describe("teardownAiSession", () => {
+  test("has deleted the session document before it lists anything", async () => {
+    const id = newId();
+    const root = `anonymous_sessions/${id}`;
+    docs.set(root, LIVE);
+    docs.set(`${root}/ops/o1`, {seq: 1});
+    docs.set(`${root}/snapshot/current`, {product: {}});
+    docs.set("pairing_codes/CRANE-1", {sessionId: id});
+    docs.set("pairing_codes/CRANE-2", {sessionId: "other"});
+    expect(await call(teardownAiSession as typeof generatePairingCode, id))
+      .toEqual({status: "ok", deletedDocs: 4});
+    expect(steps[0]).toBe(`delete ${root}`);
+    expect(steps.slice(1, 4).sort()).toEqual(
+      ["list ops", "list pairing_codes", "list snapshot"]);
+    expect(steps.slice(4).sort()).toEqual([
+      `delete ${root}/ops/o1`, `delete ${root}/snapshot/current`,
+      "delete pairing_codes/CRANE-1",
+    ]);
+    expect([...docs.keys()]).toEqual(["pairing_codes/CRANE-2"]);
+  });
 });

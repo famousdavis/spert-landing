@@ -13,7 +13,8 @@ export const SWEEP_LIMIT = 200;
 
 /**
  * AI-4: delete every Connect AI session older than SESSION_MAX_AGE_DAYS,
- * however recently it was used, with its op and snapshot documents.
+ * however recently it was used, with its op and snapshot documents and its
+ * pairing codes.
  *
  * The MCP server already refuses such a session (isSessionLive) and the
  * rules refuse the browser's updates to it, so this is not what ends the

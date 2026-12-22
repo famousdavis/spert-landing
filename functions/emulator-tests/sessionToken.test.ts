@@ -12,6 +12,7 @@ import {getFirestore, Timestamp} from "firebase-admin/firestore";
 import type {DocumentData} from "firebase-admin/firestore";
 import type {ZodTypeAny} from "zod";
 import {generatePairingCode} from "../src/mcp/pairing";
+import {writeOpBatch} from "../src/mcp/session";
 import {deleteSessionTree} from "../src/mcp/teardown";
 import {registerForecasterTools} from "../src/mcp/tools/forecaster";
 import {registerSchedulerTools} from "../src/mcp/tools/scheduler";
@@ -358,6 +359,53 @@ test("a token ends with its session's document, and stays ended when the id " +
   expect((await info(t)).error).toBe("session_not_found");
   await browserSession("storymap", {}, id);
   expect((await info(t)).error).toBe("session_not_found");
+});
+
+describe("ending a session", () => {
+  const under = async (id: string) => [
+    (await sessions.doc(id).collection("ops").get()).size,
+    (await sessions.doc(id).collection("snapshot").get()).size,
+    (await codes.where("sessionId", "==", id).get()).size,
+  ];
+
+  test("an op sent once the session document is gone is refused, and " +
+    "nothing is stored", async () => {
+    const id = await browserSession("storymap");
+    const send = () =>
+      writeOpBatch(db, sessions.doc(id), [{op: "create_theme", payload: {}}]);
+    // Control: the same op lands while the document is there.
+    await send();
+    expect((await under(id))[0]).toBe(1);
+    await sessions.doc(id).delete();
+    await expect(send()).rejects.toMatchObject({code: "session_not_found"});
+    expect((await under(id))[0]).toBe(1);
+    expect((await sessions.doc(id).get()).exists).toBe(false);
+  });
+
+  test("a second call removes what a first one left, and its codes",
+    async () => {
+      const id = await browserSession("storymap");
+      await writeOpBatch(db, sessions.doc(id), [{op: "x", payload: {}}]);
+      await codeFor(id);
+      // As a first call leaves it if it stops after the session document.
+      await sessions.doc(id).delete();
+      expect(await under(id)).toEqual([1, 1, 1]);
+      await deleteSessionTree(db, sessions.doc(id));
+      expect(await under(id)).toEqual([0, 0, 0]);
+    });
+
+  test("its codes pair nothing made again at that id, and another " +
+    "session's codes still work", async () => {
+    const id = await browserSession("storymap");
+    const code = await codeFor(id);
+    const other = await codeFor(await browserSession("storymap"));
+    await deleteSessionTree(db, sessions.doc(id));
+    await browserSession("storymap", {}, id);
+    expect((await resolve(code)).error).toBe("code_not_found");
+    expect((await resolve(other)).status).toBe("ok");
+    // Control: the new document can be paired, with a code of its own.
+    expect((await resolve(await codeFor(id))).status).toBe("ok");
+  });
 });
 
 test("a token that matches two sessions is refused", async () => {

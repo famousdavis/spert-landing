@@ -3,8 +3,8 @@
 // See LICENSE file in the project root for full license text.
 
 // AI-4: the hourly sweep that deletes Connect AI sessions older than
-// SESSION_MAX_AGE_DAYS, with their op and snapshot documents. It is what
-// lets an app that reuses a stored session start a fresh one.
+// SESSION_MAX_AGE_DAYS, with their op and snapshot documents and their pairing
+// codes. It is what lets an app that reuses a stored session start a fresh one.
 
 import {Timestamp} from "firebase-admin/firestore";
 
@@ -17,8 +17,17 @@ const queryChain = {
   get: jest.fn(),
 };
 
+const sessionDelete = jest.fn();
+/** The pairing codes stored for a session id: one, named after it. */
+const codesQuery = {
+  where: (_field: string, _op: string, id: string) => ({
+    get: async () => ({docs: [{ref: {id: `${id}-code`}}]}),
+  }),
+};
+
 const fakeDb = {
-  collection: jest.fn(() => queryChain),
+  collection: jest.fn((name: string) =>
+    name === "pairing_codes" ? codesQuery : queryChain),
   batch: jest.fn(() => ({delete: batchDelete, commit: batchCommit})),
 };
 
@@ -42,6 +51,7 @@ const handler = (
 function sessionRef(id: string, ops: number): object {
   return {
     id,
+    delete: async () => sessionDelete(id),
     collection: (name: string) => ({
       listDocuments: async () =>
         name === "ops" ?
@@ -72,21 +82,22 @@ describe("expireAiSessions", () => {
     expect(queryChain.limit).toHaveBeenCalledWith(SWEEP_LIMIT);
   });
 
-  it("deletes each matched session with its ops and snapshot", async () => {
+  it("deletes each matched session with its ops, snapshot and codes", async () => {
     const a = sessionRef("a", 2);
     const b = sessionRef("b", 0);
     queryChain.get.mockResolvedValueOnce({size: 2, docs: [{ref: a}, {ref: b}]});
     await handler({});
+    expect(sessionDelete.mock.calls).toEqual([["a"], ["b"]]);
     const deleted = batchDelete.mock.calls.map((c) => c[0]);
-    expect(deleted).toEqual(expect.arrayContaining([a, b]));
-    expect(deleted.map((r: {id: string}) => r.id).sort()).toEqual(
-      ["a", "a-op0", "a-op1", "a-snapshot", "b", "b-snapshot"].sort(),
-    );
+    expect(deleted.map((r: {id: string}) => r.id).sort()).toEqual([
+      "a-code", "a-op0", "a-op1", "a-snapshot", "b-code", "b-snapshot",
+    ]);
   });
 
   it("deletes nothing when no session is past the limit", async () => {
     queryChain.get.mockResolvedValueOnce({size: 0, docs: []});
     await handler({});
+    expect(sessionDelete).not.toHaveBeenCalled();
     expect(batchDelete).not.toHaveBeenCalled();
   });
 });

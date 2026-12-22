@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.17.2',
+    date: 'December 22, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'Connect AI: the limit on how many requests one network address can send in a minute now uses the address our hosting provider reports. Nothing you do changes.',
+          'Connect AI: when you disconnect, any pairing codes made for that session are now deleted along with it.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.17.1',
     date: 'December 22, 2026',
     sections: [
