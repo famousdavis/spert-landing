@@ -11,6 +11,7 @@
     "logs": "firebase functions:log",
     "test": "jest",
     "test:watch": "jest --watch",
+    "test:emulator": "node ../scripts/run-rules-tests.mjs --functions",
     "contract:hash": "node scripts/contract-hash.mjs src/mcp/ai-op-contract.json"
   },
   "engines": {

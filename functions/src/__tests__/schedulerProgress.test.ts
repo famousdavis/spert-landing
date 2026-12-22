@@ -11,7 +11,7 @@
 // clears a record), the read gate and the verbatim op.
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),
@@ -31,14 +31,15 @@ jest.mock("firebase-functions/logger", () => ({
 
 import {z} from "zod";
 import type {DocumentData} from "firebase-admin/firestore";
-import {getSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
+import {resolveSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
 import {
   registerSchedulerTools,
   bulkSetActivityProgressShape,
 } from "../mcp/tools/scheduler";
+import {finds} from "./fixtures/liveSession";
 
-const mockGetSession =
-  getSession as jest.MockedFunction<typeof getSession>;
+const mockResolveSession =
+  resolveSession as jest.MockedFunction<typeof resolveSession>;
 const mockWriteOpBatch =
   writeOpBatch as jest.MockedFunction<typeof writeOpBatch>;
 const mockIsBrowserConnected =
@@ -131,7 +132,7 @@ const UPDATES = [
 ];
 
 beforeEach(() => {
-  mockGetSession.mockReset();
+  mockResolveSession.mockReset();
   mockWriteOpBatch.mockReset();
   mockIsBrowserConnected.mockReset();
   mockWriteOpBatch.mockResolvedValue({firstSeq: 3, lastSeq: 3});
@@ -140,7 +141,7 @@ beforeEach(() => {
 
 describe("scheduler_bulk_set_progress — the read gate", () => {
   test("Read Mode off → read_not_permitted, nothing written", async () => {
-    mockGetSession.mockResolvedValue(session(false));
+    mockResolveSession.mockImplementation(finds(session(false)));
     const res = await call(makeDb("s1"),
       {sessionId: SID, scenarioId: "s1", updates: UPDATES});
     expect(res.status).toBe("read_not_permitted");
@@ -148,7 +149,7 @@ describe("scheduler_bulk_set_progress — the read gate", () => {
   });
 
   test("no snapshot → no_snapshot, nothing written", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const res = await call(makeDb(null),
       {sessionId: SID, scenarioId: "s1", updates: UPDATES});
     expect(res.error).toBe("no_snapshot");
@@ -156,7 +157,7 @@ describe("scheduler_bulk_set_progress — the read gate", () => {
   });
 
   test("a scenario the snapshot lacks → scenario_not_found", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const res = await call(makeDb("s2"),
       {sessionId: SID, scenarioId: "s1", updates: UPDATES});
     expect(res.error).toBe("scenario_not_found");
@@ -164,7 +165,7 @@ describe("scheduler_bulk_set_progress — the read gate", () => {
   });
 
   test("passes → ONE op, its payload verbatim, packed = entry count", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const res = await call(makeDb("s1"),
       {sessionId: SID, scenarioId: "s1", updates: UPDATES});
     expect(res.status).toBe("success");

@@ -11,7 +11,7 @@
 // is mocked to capture it.
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),
@@ -33,12 +33,13 @@ import type {DocumentData} from "firebase-admin/firestore";
 import {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
 import {Client} from "@modelcontextprotocol/sdk/client/index.js";
 import {InMemoryTransport} from "@modelcontextprotocol/sdk/inMemory.js";
-import {getSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
+import {resolveSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
 import {registerStorymapTools} from "../mcp/tools/storymap";
 import {BULK_BYTE_LIMIT} from "../mcp/tools/shared";
+import {finds} from "./fixtures/liveSession";
 
-const mockGetSession =
-  getSession as jest.MockedFunction<typeof getSession>;
+const mockResolveSession =
+  resolveSession as jest.MockedFunction<typeof resolveSession>;
 const mockWriteOpBatch =
   writeOpBatch as jest.MockedFunction<typeof writeOpBatch>;
 const mockIsBrowserConnected =
@@ -122,11 +123,11 @@ afterAll(async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGetSession.mockResolvedValue({
+  mockResolveSession.mockImplementation(finds({
     appId: "storymap",
     consentRead: true,
     consentWrite: true,
-  } as unknown as DocumentData);
+  } as unknown as DocumentData));
   mockWriteOpBatch.mockResolvedValue({firstSeq: 1, lastSeq: 1});
   mockIsBrowserConnected.mockReturnValue(true);
 });
@@ -166,7 +167,7 @@ function expectRefusedBySize(body: Payload): void {
   expect(body.status).toBe("error");
   expect(body.error).toBe("payload_too_large");
   expect(mockWriteOpBatch).not.toHaveBeenCalled();
-  expect(mockGetSession).not.toHaveBeenCalled();
+  expect(mockResolveSession).not.toHaveBeenCalled();
 }
 
 /**
@@ -403,7 +404,7 @@ describe("every Story Map tool", () => {
         // Reads only: it writes no op.
         if (tool.name === "storymap_get_product") continue;
         mockWriteOpBatch.mockClear();
-        mockGetSession.mockClear();
+        mockResolveSession.mockClear();
         const schema = tool.inputSchema as JsonSchema;
         const args = largest(schema, schema, tool.name) as Payload;
         const body = await call(tool.name, args);

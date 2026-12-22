@@ -6,24 +6,25 @@ import {z} from "zod";
 import type {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
 import type {DocumentData, Firestore} from "firebase-admin/firestore";
 import {
-  getSession,
   touchSession,
   writeOpBatch,
   isBrowserConnected,
 } from "../session";
+import {snapshotRef} from "../liveSession";
+import type {LiveSession} from "../liveSession";
+import {logCaught} from "../errors";
 import {checkSessionWriteLimit} from "../rateLimit";
 import {
   ok,
-  sessionNotFound,
   readNotPermitted,
   rateLimited,
-  writeNotPermitted,
+  writeFailure,
   checkSessionAppId,
+  sessionTool,
   checkPayloadSize,
 } from "./shared";
-import type {Envelope} from "./shared";
+import type {Envelope, SessionLoader} from "./shared";
 
-const SESSIONS = "anonymous_sessions";
 // The scheduler client's DISTRIBUTION_TYPES (src/domain/models/types.ts), in its
 // order; "betaPert" since Scheduler v0.72.0. Used by all four distributionType
 // enums below, and carried in the contract fixture ai-op-contract.json.
@@ -89,29 +90,19 @@ function queued(noun: string): (connected: boolean) => string {
 
 /**
  * Load a session, or return the appropriate error envelope to short-circuit.
- * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
+ * @param {SessionLoader} lookup Finds the call's session.
  * @return {Promise<object>} The session, else a discriminated error
  *   envelope.
  */
 async function loadSessionOrError(
-  db: Firestore,
-  sessionId: string,
-): Promise<{session: DocumentData} | {error: Envelope}> {
-  let session: DocumentData | null;
-  try {
-    session = await getSession(db, sessionId);
-  } catch {
-    return {error: ok({
-      status: "error",
-      error: "internal",
-      message: "Temporary error; retry.",
-    })};
-  }
-  if (!session) return {error: sessionNotFound()};
+  lookup: SessionLoader,
+): Promise<{session: LiveSession} | {error: Envelope}> {
+  const found = await lookup();
+  if ("refusal" in found) return {error: found.refusal};
+  const {session} = found;
   // strict: false — sessions created before the appId rollout carry none,
   // and refusing those would break every already-paired Scheduler browser.
-  const appErr = checkSessionAppId(session, "scheduler", false);
+  const appErr = checkSessionAppId(session.data, "scheduler", false);
   if (appErr) return {error: appErr};
   return {session};
 }
@@ -120,34 +111,25 @@ async function loadSessionOrError(
  * Rate-limit, write the ops, and build the connected-aware success envelope
  * (carrying the assigned seq range). Assumes the session is already loaded.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
- * @param {DocumentData} session The already-loaded session doc.
+ * @param {LiveSession} session The already-loaded session.
  * @param {Array<Op>} ops Ops to append.
  * @param {Function} describe Success-message builder.
  * @return {Promise<Envelope>} The tool response envelope.
  */
 async function writeAndRespond(
   db: Firestore,
-  sessionId: string,
-  session: DocumentData,
+  session: LiveSession,
   ops: Op[],
   describe: (connected: boolean) => string,
 ): Promise<Envelope> {
-  if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+  if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
   let range: {firstSeq: number; lastSeq: number};
   try {
-    range = await writeOpBatch(db, sessionId, ops);
+    range = await writeOpBatch(db, session.ref, ops);
   } catch (e: unknown) {
-    const msg = (e as Error).message;
-    if (msg === "session_not_found") return sessionNotFound();
-    if (msg === "write_not_permitted") return writeNotPermitted();
-    return ok({
-      status: "error",
-      error: "internal",
-      message: `Op write failed: ${msg}`,
-    });
+    return writeFailure(e);
   }
-  const connected = isBrowserConnected(session);
+  const connected = isBrowserConnected(session.data);
   return ok({
     status: "success",
     firstSeq: range.firstSeq,
@@ -160,20 +142,20 @@ async function writeAndRespond(
 /**
  * The default write path for a Scheduler tool: load session then write.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
+ * @param {SessionLoader} lookup Finds the call's session.
  * @param {Array<Op>} ops Ops to append.
  * @param {Function} describe Success-message builder.
  * @return {Promise<Envelope>} The tool response envelope.
  */
 async function runWrite(
   db: Firestore,
-  sessionId: string,
+  lookup: SessionLoader,
   ops: Op[],
   describe: (connected: boolean) => string,
 ): Promise<Envelope> {
-  const loaded = await loadSessionOrError(db, sessionId);
+  const loaded = await loadSessionOrError(lookup);
   if ("error" in loaded) return loaded.error;
-  return writeAndRespond(db, sessionId, loaded.session, ops, describe);
+  return writeAndRespond(db, loaded.session, ops, describe);
 }
 
 interface SnapshotScenario {
@@ -238,23 +220,18 @@ const NO_SNAPSHOT =
  * dependency mode — the caller layers that on (the dependency gate) or omits it
  * (the read gate, Phase 3). The read_not_permitted refusal reuses the
  * field-less readNotPermitted() envelope, the norm for every read-gated write.
- * @param {Firestore} db Admin Firestore instance.
- * @param {DocumentData} session The already-loaded session doc.
- * @param {string} sessionId Session id.
+ * @param {LiveSession} session The already-loaded session.
  * @param {string} scenarioId Target scenario id.
  * @return {Promise<object>} {scenario} to proceed, else {error}.
  */
 async function fetchSnapshotScenario(
-  db: Firestore,
-  session: DocumentData,
-  sessionId: string,
+  session: LiveSession,
   scenarioId: string,
 ): Promise<{scenario: SnapshotScenario} | {error: Envelope}> {
-  if (!session.consentRead) return {error: readNotPermitted()};
+  if (!session.data.consentRead) return {error: readNotPermitted()};
   let data: DocumentData | undefined;
   try {
-    const snap = await db.collection(SESSIONS).doc(sessionId)
-      .collection("snapshot").doc("current").get();
+    const snap = await snapshotRef(session).get();
     if (!snap.exists) {
       return {error: ok({
         status: "error",
@@ -263,7 +240,8 @@ async function fetchSnapshotScenario(
       })};
     }
     data = snap.data();
-  } catch {
+  } catch (e: unknown) {
+    logCaught("snapshot read", e);
     return {error: ok({
       status: "error",
       error: "internal",
@@ -297,7 +275,7 @@ async function fetchSnapshotScenario(
  * The dependency-tool write path: additionally requires Read Mode and a
  * snapshot confirming the scenario exists with dependencyMode ON.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
+ * @param {SessionLoader} lookup Finds the call's session.
  * @param {string} scenarioId Target scenario id (required for dep ops).
  * @param {Array<Op>} ops Ops to append.
  * @param {Function} describe Success-message builder.
@@ -305,15 +283,15 @@ async function fetchSnapshotScenario(
  */
 async function runDependencyWrite(
   db: Firestore,
-  sessionId: string,
+  lookup: SessionLoader,
   scenarioId: string,
   ops: Op[],
   describe: (connected: boolean) => string,
 ): Promise<Envelope> {
-  const loaded = await loadSessionOrError(db, sessionId);
+  const loaded = await loadSessionOrError(lookup);
   if ("error" in loaded) return loaded.error;
   const {session} = loaded;
-  const gate = await fetchSnapshotScenario(db, session, sessionId, scenarioId);
+  const gate = await fetchSnapshotScenario(session, scenarioId);
   if ("error" in gate) return gate.error;
   if (!gate.scenario.dependencyMode) {
     return ok({
@@ -322,7 +300,7 @@ async function runDependencyWrite(
       message: DEPENDENCY_MODE_OFF(scenarioId),
     });
   }
-  return writeAndRespond(db, sessionId, session, ops, describe);
+  return writeAndRespond(db, session, ops, describe);
 }
 
 /**
@@ -346,8 +324,7 @@ function packed(noun: string): (connected: boolean) => string {
  * (carrying the item count and assigned seq range). Assumes the session is
  * loaded and any gate has passed.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
- * @param {DocumentData} session The already-loaded session doc.
+ * @param {LiveSession} session The already-loaded session.
  * @param {Op} op The single bulk op to append.
  * @param {number} count Items packed into the op.
  * @param {Function} describe Success-message builder.
@@ -355,27 +332,19 @@ function packed(noun: string): (connected: boolean) => string {
  */
 async function writeBulkAndRespond(
   db: Firestore,
-  sessionId: string,
-  session: DocumentData,
+  session: LiveSession,
   op: Op,
   count: number,
   describe: (connected: boolean) => string,
 ): Promise<Envelope> {
-  if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+  if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
   let range: {firstSeq: number; lastSeq: number};
   try {
-    range = await writeOpBatch(db, sessionId, [op]);
+    range = await writeOpBatch(db, session.ref, [op]);
   } catch (e: unknown) {
-    const msg = (e as Error).message;
-    if (msg === "session_not_found") return sessionNotFound();
-    if (msg === "write_not_permitted") return writeNotPermitted();
-    return ok({
-      status: "error",
-      error: "internal",
-      message: `Op write failed: ${msg}`,
-    });
+    return writeFailure(e);
   }
-  const connected = isBrowserConnected(session);
+  const connected = isBrowserConnected(session.data);
   return ok({
     status: "success",
     packed: count,
@@ -389,7 +358,7 @@ async function writeBulkAndRespond(
 /**
  * The default bulk write path (1A/1C/1D): byte guard, load session, write.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
+ * @param {SessionLoader} lookup Finds the call's session.
  * @param {Op} op The single bulk op to append.
  * @param {number} count Items packed into the op.
  * @param {Function} describe Success-message builder.
@@ -397,17 +366,17 @@ async function writeBulkAndRespond(
  */
 async function runBulkWrite(
   db: Firestore,
-  sessionId: string,
+  lookup: SessionLoader,
   op: Op,
   count: number,
   describe: (connected: boolean) => string,
 ): Promise<Envelope> {
   const sizeErr = checkPayloadSize(op.op, op.payload);
   if (sizeErr) return sizeErr;
-  const loaded = await loadSessionOrError(db, sessionId);
+  const loaded = await loadSessionOrError(lookup);
   if ("error" in loaded) return loaded.error;
   return writeBulkAndRespond(
-    db, sessionId, loaded.session, op, count, describe,
+    db, loaded.session, op, count, describe,
   );
 }
 
@@ -415,7 +384,7 @@ async function runBulkWrite(
  * The dependency bulk write path (1B): byte guard, load session, dependency
  * gate (Read Mode + snapshot proving dependencyMode ON), write.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
+ * @param {SessionLoader} lookup Finds the call's session.
  * @param {string} scenarioId Target scenario id (required for dep ops).
  * @param {Op} op The single bulk op to append.
  * @param {number} count Items packed into the op.
@@ -424,7 +393,7 @@ async function runBulkWrite(
  */
 async function runBulkDependencyWrite(
   db: Firestore,
-  sessionId: string,
+  lookup: SessionLoader,
   scenarioId: string,
   op: Op,
   count: number,
@@ -432,10 +401,10 @@ async function runBulkDependencyWrite(
 ): Promise<Envelope> {
   const sizeErr = checkPayloadSize(op.op, op.payload);
   if (sizeErr) return sizeErr;
-  const loaded = await loadSessionOrError(db, sessionId);
+  const loaded = await loadSessionOrError(lookup);
   if ("error" in loaded) return loaded.error;
   const {session} = loaded;
-  const gate = await fetchSnapshotScenario(db, session, sessionId, scenarioId);
+  const gate = await fetchSnapshotScenario(session, scenarioId);
   if ("error" in gate) return gate.error;
   if (!gate.scenario.dependencyMode) {
     return ok({
@@ -444,7 +413,7 @@ async function runBulkDependencyWrite(
       message: DEPENDENCY_MODE_OFF(scenarioId),
     });
   }
-  return writeBulkAndRespond(db, sessionId, session, op, count, describe);
+  return writeBulkAndRespond(db, session, op, count, describe);
 }
 
 /**
@@ -452,8 +421,7 @@ async function runBulkDependencyWrite(
  * envelope carrying a per-section `packed` map + `packedTotal`. Assumes the
  * session is loaded and the inline checks / dependency gate have passed.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
- * @param {DocumentData} session The already-loaded session doc.
+ * @param {LiveSession} session The already-loaded session.
  * @param {Op} op The single composite op to append.
  * @param {object} packedCounts Items packed per section.
  * @param {number} packedTotal Total items packed across all sections.
@@ -462,8 +430,7 @@ async function runBulkDependencyWrite(
  */
 async function writeBulkImportAndRespond(
   db: Firestore,
-  sessionId: string,
-  session: DocumentData,
+  session: LiveSession,
   op: Op,
   packedCounts: {
     activities: number;
@@ -474,21 +441,14 @@ async function writeBulkImportAndRespond(
   packedTotal: number,
   describe: (connected: boolean) => string,
 ): Promise<Envelope> {
-  if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+  if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
   let range: {firstSeq: number; lastSeq: number};
   try {
-    range = await writeOpBatch(db, sessionId, [op]);
+    range = await writeOpBatch(db, session.ref, [op]);
   } catch (e: unknown) {
-    const msg = (e as Error).message;
-    if (msg === "session_not_found") return sessionNotFound();
-    if (msg === "write_not_permitted") return writeNotPermitted();
-    return ok({
-      status: "error",
-      error: "internal",
-      message: `Op write failed: ${msg}`,
-    });
+    return writeFailure(e);
   }
-  const connected = isBrowserConnected(session);
+  const connected = isBrowserConnected(session.data);
   return ok({
     status: "success",
     packed: packedCounts,
@@ -507,21 +467,21 @@ async function writeBulkImportAndRespond(
  * then write. All-or-nothing at queue time: any failing check refuses the whole
  * call and queues nothing.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
+ * @param {SessionLoader} lookup Finds the call's session.
  * @param {ImportPayload} payload The composite payload (sections + scenarioId).
  * @param {Function} describe Success-message builder.
  * @return {Promise<Envelope>} The tool response envelope.
  */
 async function runBulkImportWrite(
   db: Firestore,
-  sessionId: string,
+  lookup: SessionLoader,
   payload: ImportPayload,
   describe: (connected: boolean) => string,
 ): Promise<Envelope> {
   const op: Op = {op: "bulk_import_schedule", payload};
   const sizeErr = checkPayloadSize(op.op, op.payload);
   if (sizeErr) return sizeErr;
-  const loaded = await loadSessionOrError(db, sessionId);
+  const loaded = await loadSessionOrError(lookup);
   if ("error" in loaded) return loaded.error;
   const {session} = loaded;
 
@@ -554,7 +514,7 @@ async function runBulkImportWrite(
   // Conditional dependency gate — only when dependencies are present.
   if (dependencies.length > 0) {
     const gate = await fetchSnapshotScenario(
-      db, session, sessionId, payload.scenarioId as string,
+      session, payload.scenarioId as string,
     );
     if ("error" in gate) return gate.error;
     if (!gate.scenario.dependencyMode) {
@@ -573,7 +533,7 @@ async function runBulkImportWrite(
     dependencies: dependencies.length,
   };
   return writeBulkImportAndRespond(
-    db, sessionId, session, op, packedCounts, packedTotal, describe,
+    db, session, op, packedCounts, packedTotal, describe,
   );
 }
 
@@ -665,8 +625,7 @@ function reorderMessage(
  * carrying `affectsDates` and the mode-specific message. Assumes the session is
  * loaded and the read gate + prechecks have passed.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
- * @param {DocumentData} session The already-loaded session doc.
+ * @param {LiveSession} session The already-loaded session.
  * @param {Op} op The single reorder op to append.
  * @param {number} count Activity ids packed into the op.
  * @param {boolean} affectsDates Whether reordering moves schedule dates.
@@ -674,27 +633,19 @@ function reorderMessage(
  */
 async function writeReorderAndRespond(
   db: Firestore,
-  sessionId: string,
-  session: DocumentData,
+  session: LiveSession,
   op: Op,
   count: number,
   affectsDates: boolean,
 ): Promise<Envelope> {
-  if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+  if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
   let range: {firstSeq: number; lastSeq: number};
   try {
-    range = await writeOpBatch(db, sessionId, [op]);
+    range = await writeOpBatch(db, session.ref, [op]);
   } catch (e: unknown) {
-    const msg = (e as Error).message;
-    if (msg === "session_not_found") return sessionNotFound();
-    if (msg === "write_not_permitted") return writeNotPermitted();
-    return ok({
-      status: "error",
-      error: "internal",
-      message: `Op write failed: ${msg}`,
-    });
+    return writeFailure(e);
   }
-  const connected = isBrowserConnected(session);
+  const connected = isBrowserConnected(session.data);
   return ok({
     status: "success",
     packed: count,
@@ -714,14 +665,14 @@ async function writeReorderAndRespond(
  * — then write. The client repeats both prechecks at drain time as the
  * authoritative check.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
+ * @param {SessionLoader} lookup Finds the call's session.
  * @param {string} scenarioId Target scenario id.
  * @param {string[]} orderedActivityIds The full id list, in the desired order.
  * @return {Promise<Envelope>} The tool response envelope.
  */
 async function runReorderWrite(
   db: Firestore,
-  sessionId: string,
+  lookup: SessionLoader,
   scenarioId: string,
   orderedActivityIds: string[],
 ): Promise<Envelope> {
@@ -731,10 +682,10 @@ async function runReorderWrite(
   };
   const sizeErr = checkPayloadSize(op.op, op.payload);
   if (sizeErr) return sizeErr;
-  const loaded = await loadSessionOrError(db, sessionId);
+  const loaded = await loadSessionOrError(lookup);
   if ("error" in loaded) return loaded.error;
   const {session} = loaded;
-  const gate = await fetchSnapshotScenario(db, session, sessionId, scenarioId);
+  const gate = await fetchSnapshotScenario(session, scenarioId);
   if ("error" in gate) return gate.error;
 
   // Precheck A — duplicate ids → invalid_order.
@@ -759,7 +710,7 @@ async function runReorderWrite(
 
   const affectsDates = !gate.scenario.dependencyMode;
   return writeReorderAndRespond(
-    db, sessionId, session, op, orderedActivityIds.length, affectsDates,
+    db, session, op, orderedActivityIds.length, affectsDates,
   );
 }
 
@@ -771,14 +722,14 @@ async function runReorderWrite(
  * between a Status and its dates, today and the Start Date is the browser's,
  * entry by entry, at drain time: the browser's today is the authority.
  * @param {Firestore} db Admin Firestore instance.
- * @param {string} sessionId Session id.
+ * @param {SessionLoader} lookup Finds the call's session.
  * @param {string} scenarioId Target scenario id (required).
  * @param {Array<object>} updates The progress entries, already shape-valid.
  * @return {Promise<Envelope>} The tool response envelope.
  */
 async function runProgressWrite(
   db: Firestore,
-  sessionId: string,
+  lookup: SessionLoader,
   scenarioId: string,
   updates: object[],
 ): Promise<Envelope> {
@@ -788,13 +739,13 @@ async function runProgressWrite(
   };
   const sizeErr = checkPayloadSize(op.op, op.payload);
   if (sizeErr) return sizeErr;
-  const loaded = await loadSessionOrError(db, sessionId);
+  const loaded = await loadSessionOrError(lookup);
   if ("error" in loaded) return loaded.error;
   const {session} = loaded;
-  const gate = await fetchSnapshotScenario(db, session, sessionId, scenarioId);
+  const gate = await fetchSnapshotScenario(session, scenarioId);
   if ("error" in gate) return gate.error;
   return writeBulkAndRespond(
-    db, sessionId, session, op, updates.length, packed("Progress entries"),
+    db, session, op, updates.length, packed("Progress entries"),
   );
 }
 
@@ -1019,7 +970,9 @@ export function registerSchedulerTools(
   server: McpServer,
   db: Firestore,
 ): void {
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_get_project",
     `Read the open SPERT Scheduler project: scenarios, activities (with
 three-point estimates and computed schedule dates), milestones, dependencies,
@@ -1035,18 +988,18 @@ If asOfSeq stops advancing after writes you've confirmed applied, the project
 may have exceeded the snapshot size budget — ask the user to check the browser
 console.`,
     {sessionId: sid},
-    async ({sessionId}) => {
-      const loaded = await loadSessionOrError(db, sessionId);
+    async (lookup) => {
+      const loaded = await loadSessionOrError(lookup);
       if ("error" in loaded) return loaded.error;
-      if (!loaded.session.consentRead) return readNotPermitted();
+      const {session} = loaded;
+      if (!session.data.consentRead) return readNotPermitted();
       try {
-        await touchSession(db, sessionId);
+        await touchSession(session.ref);
       } catch {
         // non-fatal: presence refresh is best-effort
       }
       try {
-        const snap = await db.collection(SESSIONS).doc(sessionId)
-          .collection("snapshot").doc("current").get();
+        const snap = await snapshotRef(session).get();
         if (!snap.exists) {
           return ok({
             status: "no_snapshot",
@@ -1054,7 +1007,8 @@ console.`,
           });
         }
         return ok({status: "ok", project: snap.data()?.project ?? null});
-      } catch {
+      } catch (e: unknown) {
+        logCaught("snapshot read", e);
         return ok({
           status: "error",
           error: "internal",
@@ -1064,7 +1018,9 @@ console.`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_create_activity",
     `Create an activity in the open scenario (or the given scenarioId).
 Generate a stable id yourself. Provide a name and a three-point estimate in
@@ -1083,12 +1039,14 @@ scenario's setting.`,
       distributionType: z.enum(DISTRIBUTIONS).optional(),
       description: z.string().max(2000).optional(),
     },
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "create_activity", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "create_activity", payload}],
         queued("Activity")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_update_activity_estimate",
     `Update an existing activity's three-point estimate, confidenceLevel,
 and/or distributionType. Provide only the fields you are changing; the merged
@@ -1103,22 +1061,26 @@ estimate must keep min <= mostLikely <= max. Invalidates simulation results.`,
       confidenceLevel: z.enum(RSM_LEVELS).optional(),
       distributionType: z.enum(DISTRIBUTIONS).optional(),
     },
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "update_activity_estimate", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "update_activity_estimate", payload}],
         queued("Estimate update")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_rename_activity",
     "Rename an existing activity. Invalidates simulation results.",
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId,
       name: z.string().min(1).max(200)},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "rename_activity", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "rename_activity", payload}],
         queued("Rename")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_set_activity_description",
     `Set an activity's plain-language scope description (max 2000 chars),
 overwriting any existing description. An EMPTY STRING CLEARS the description.
@@ -1127,12 +1089,14 @@ so prefer setting description at create time, or enable Read Mode first so you
 can see the text you would replace.`,
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId,
       description: z.string().max(2000)},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "set_activity_description", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "set_activity_description", payload}],
         queued("Description")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_append_activity_note",
     `Append a note to an activity's free-text notes (existing notes are kept;
 the new text is added after a blank line). Non-invalidating. The append is
@@ -1140,98 +1104,116 @@ rejected if it would push notes past 2000 characters — keep notes concise or
 split across calls.`,
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId,
       text: z.string().min(1).max(2000)},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "append_activity_note", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "append_activity_note", payload}],
         queued("Note")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_add_checklist_items",
     `Add checklist (task) items to an activity. Supply a stable id and text
 per item. Duplicate ids and items past the 50-item cap are skipped; the rest
 apply. Non-invalidating.`,
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId, items},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "add_checklist_items", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "add_checklist_items", payload}],
         queued("Checklist items")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_add_deliverable_items",
     `Add deliverable items to an activity. Supply a stable id and text per
 item. Duplicate ids and items past the 50-item cap are skipped. Non-
 invalidating.`,
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId, items},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "add_deliverable_items", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "add_deliverable_items", payload}],
         queued("Deliverable items")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_toggle_checklist_item",
     "Set the completed state of an existing checklist item. Non-invalidating.",
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId,
       itemId: entityId, completed: z.boolean()},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "toggle_checklist_item", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "toggle_checklist_item", payload}],
         queued("Checklist toggle")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_toggle_deliverable_item",
     "Toggle an existing deliverable item's completed state. Non-invalidating.",
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId,
       itemId: entityId, completed: z.boolean()},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "toggle_deliverable_item", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "toggle_deliverable_item", payload}],
         queued("Deliverable toggle")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_create_milestone",
     `Create a milestone with a stable id you generate, a name, and a
 targetDate (YYYY-MM-DD). Invalidates simulation results.`,
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId,
       name: z.string().min(1).max(200),
       targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "create_milestone", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "create_milestone", payload}],
         queued("Milestone")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_update_milestone",
     `Update a milestone's name and/or targetDate (YYYY-MM-DD). Provide only
 the fields you are changing. Invalidates simulation results.`,
     {sessionId: sid, scenarioId: scenarioIdOpt, id: entityId,
       name: z.string().min(1).max(200).optional(),
       targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "update_milestone", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "update_milestone", payload}],
         queued("Milestone update")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_assign_milestone",
     `Assign an activity to an existing milestone (both must exist).
 Invalidates simulation results.`,
     {sessionId: sid, scenarioId: scenarioIdOpt, activityId: entityId,
       milestoneId: entityId},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "assign_milestone", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "assign_milestone", payload}],
         queued("Milestone assignment")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_unassign_milestone",
     "Unassign an activity from its milestone. Invalidates simulation results.",
     {sessionId: sid, scenarioId: scenarioIdOpt, activityId: entityId},
-    async ({sessionId, ...payload}) =>
-      runWrite(db, sessionId, [{op: "unassign_milestone", payload}],
+    async (lookup, payload) =>
+      runWrite(db, lookup, [{op: "unassign_milestone", payload}],
         queued("Milestone unassignment")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_create_dependency",
     `Create a dependency edge between two activities. REQUIRES Read Mode and a
 scenario whose dependencyMode is already enabled by the user (the tool refuses
@@ -1241,23 +1223,27 @@ Invalidates simulation results.`,
       fromActivityId: entityId, toActivityId: entityId,
       type: z.enum(DEP_TYPES).optional(),
       lagDays: z.number().int().min(-365).max(365).optional()},
-    async ({sessionId, ...payload}) =>
-      runDependencyWrite(db, sessionId, payload.scenarioId,
+    async (lookup, payload) =>
+      runDependencyWrite(db, lookup, payload.scenarioId,
         [{op: "create_dependency", payload}], queued("Dependency")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_remove_dependency",
     `Remove the dependency edge for a from/to pair. REQUIRES Read Mode and a
 dependency-mode scenario. Invalidates simulation results.`,
     {sessionId: sid, scenarioId: entityId,
       fromActivityId: entityId, toActivityId: entityId},
-    async ({sessionId, ...payload}) =>
-      runDependencyWrite(db, sessionId, payload.scenarioId,
+    async (lookup, payload) =>
+      runDependencyWrite(db, lookup, payload.scenarioId,
         [{op: "remove_dependency", payload}], queued("Dependency removal")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_update_dependency",
     `Update a dependency edge's lagDays and/or type. Provide at least one.
 REQUIRES Read Mode and a dependency-mode scenario. Invalidates simulation
@@ -1266,14 +1252,16 @@ results.`,
       fromActivityId: entityId, toActivityId: entityId,
       lagDays: z.number().int().min(-365).max(365).optional(),
       type: z.enum(DEP_TYPES).optional()},
-    async ({sessionId, ...payload}) =>
-      runDependencyWrite(db, sessionId, payload.scenarioId,
+    async (lookup, payload) =>
+      runDependencyWrite(db, lookup, payload.scenarioId,
         [{op: "update_dependency", payload}], queued("Dependency update")),
   );
 
   // ── Bulk tools (Phase 1) ───────────────────────────────────────────────────
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_create_activities",
     `Create many activities in one call — the PRIMARY way to build a schedule.
 Recommended batch size: 25-50 items when descriptions/notes are heavily
@@ -1287,13 +1275,15 @@ scope description and an initial note. Duplicate ids, cap overflow, and items
 that fail validation are skipped individually — the rest apply. Verify with
 scheduler_get_project.`,
     bulkCreateActivitiesShape,
-    async ({sessionId, ...payload}) =>
-      runBulkWrite(db, sessionId,
+    async (lookup, payload) =>
+      runBulkWrite(db, lookup,
         {op: "bulk_create_activities", payload},
         payload.activities.length, packed("Activities")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_create_dependencies",
     `Create many dependency edges in one call. REQUIRES Read Mode and a scenario
 whose dependencyMode is already enabled by the user (pass its scenarioId); the
@@ -1305,26 +1295,30 @@ WHICH edges skip as "cycle". Fix the cycle and resubmit only the skipped edges.
 Unknown endpoints, self-edges, duplicates, and cap overflow skip per item.
 Invalidates simulation results.`,
     bulkCreateDependenciesShape,
-    async ({sessionId, ...payload}) =>
-      runBulkDependencyWrite(db, sessionId, payload.scenarioId,
+    async (lookup, payload) =>
+      runBulkDependencyWrite(db, lookup, payload.scenarioId,
         {op: "bulk_create_dependencies", payload},
         payload.dependencies.length, packed("Dependencies")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_create_milestones",
     `Create many milestones in one call. Generate a stable id per milestone;
 give a name and a targetDate (YYYY-MM-DD). Duplicate ids, cap overflow, and
 malformed dates skip individually — the rest apply. Invalidates simulation
 results. Verify with scheduler_get_project.`,
     bulkCreateMilestonesShape,
-    async ({sessionId, ...payload}) =>
-      runBulkWrite(db, sessionId,
+    async (lookup, payload) =>
+      runBulkWrite(db, lookup,
         {op: "bulk_create_milestones", payload},
         payload.milestones.length, packed("Milestones")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_assign_milestones",
     `Assign many activities to milestones in one call. Each entry assigns one
 activity to one existing milestone (both must exist). Unknown activity or
@@ -1332,15 +1326,17 @@ milestone ids and already-present assignments skip individually. Repeated
 activityId entries are last-wins. Invalidates simulation results. Verify with
 scheduler_get_project.`,
     bulkAssignMilestonesShape,
-    async ({sessionId, ...payload}) =>
-      runBulkWrite(db, sessionId,
+    async (lookup, payload) =>
+      runBulkWrite(db, lookup,
         {op: "bulk_assign_milestones", payload},
         payload.assignments.length, packed("Assignments")),
   );
 
   // ── Bulk tools (Phase 2) ───────────────────────────────────────────────────
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_update_activities",
     `Update many existing activities in one call. Each entry targets an activity
 by id and patches ONLY the fields you include — name, three-point estimate
@@ -1355,13 +1351,15 @@ batch size: up to 100 (25-50 when descriptions are heavy — your output budget,
 not the server, is the ceiling). Invalidates simulation results. Verify with
 scheduler_get_project.`,
     bulkUpdateActivitiesShape,
-    async ({sessionId, ...payload}) =>
-      runBulkWrite(db, sessionId,
+    async (lookup, payload) =>
+      runBulkWrite(db, lookup,
         {op: "bulk_update_activities", payload},
         payload.updates.length, packed("Activity updates")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_import",
     `Build a whole schedule in ONE call: activities, milestones, milestone
 assignments, and dependencies together (all parts optional; at least one must
@@ -1385,13 +1383,15 @@ Recommended batch size: up to 100 activities/milestones and 500
 assignments/edges (fewer when descriptions are heavy). Invalidates simulation
 results. Verify with scheduler_get_project.`,
     bulkImportScheduleShape,
-    async ({sessionId, ...payload}) =>
-      runBulkImportWrite(db, sessionId, payload, packed("Schedule")),
+    async (lookup, payload) =>
+      runBulkImportWrite(db, lookup, payload, packed("Schedule")),
   );
 
   // ── Reorder (Phase 3) ──────────────────────────────────────────────────────
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_reorder_activities",
     `Reorder a scenario's activities to EXACTLY the given id list. Pass the FULL
 current activity-id list for the target scenario, in the desired order — re-read
@@ -1408,13 +1408,15 @@ read the scenario's sections after a reorder, and move a header with
 scheduler_bulk_update_sections if it should stay where it was. Verify with
 scheduler_get_project.`,
     reorderActivitiesShape,
-    async ({sessionId, scenarioId, orderedActivityIds}) =>
-      runReorderWrite(db, sessionId, scenarioId, orderedActivityIds),
+    async (lookup, {scenarioId, orderedActivityIds}) =>
+      runReorderWrite(db, lookup, scenarioId, orderedActivityIds),
   );
 
   // ── Bulk append notes (Phase 4) ────────────────────────────────────────────
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_append_notes",
     `Append a note to many EXISTING activities in one call — one { id, text }
 entry per activity. Each text is ADDED to that activity's existing notes:
@@ -1430,15 +1432,17 @@ Recommended batch size: up to 100 (25-40 when notes carry real content — your
 output budget, not the server, is the ceiling; a truncated mid-call output makes
 the server reject the whole call). Verify with scheduler_get_project.`,
     bulkAppendNotesShape,
-    async ({sessionId, ...payload}) =>
-      runBulkWrite(db, sessionId,
+    async (lookup, payload) =>
+      runBulkWrite(db, lookup,
         {op: "bulk_append_notes", payload},
         payload.notes.length, packed("Notes")),
   );
 
   // ── Record progress (Phase 5, WI-150 release C) ────────────────────────────
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_set_progress",
     `Record that EXISTING activities started or finished: up to 100 entries in
 one call, in ONE scenario (scenarioId REQUIRED). Each entry: id, plus status
@@ -1477,13 +1481,15 @@ locked scenario skips the whole call. Repeated ids apply in order. An older
 Scheduler tab skips this call: reload it, press Connect AI, and send again.
 Verify with scheduler_get_project. Invalidates simulation results.`,
     bulkSetActivityProgressShape,
-    async ({sessionId, scenarioId, updates}) =>
-      runProgressWrite(db, sessionId, scenarioId, updates),
+    async (lookup, {scenarioId, updates}) =>
+      runProgressWrite(db, lookup, scenarioId, updates),
   );
 
   // ── Sections (Phase 6, WI-162) ─────────────────────────────────────────────
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_create_sections",
     `Add Section headers to a scenario's activity grid: up to 50 entries in one
 call. A Section is a bold header row that groups the activities below it, down
@@ -1512,13 +1518,15 @@ activity; 50 Sections reached. A locked scenario skips the whole call. An older
 Scheduler tab skips this call: reload it, press Connect AI, and send again.
 Verify with scheduler_get_project. Keeps simulation results.`,
     bulkCreateSectionsShape,
-    async ({sessionId, ...payload}) =>
-      runBulkWrite(db, sessionId,
+    async (lookup, payload) =>
+      runBulkWrite(db, lookup,
         {op: "bulk_create_sections", payload},
         payload.sections.length, packed("Sections")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_bulk_update_sections",
     `Change existing Section headers: up to 50 entries in one call. Each entry
 targets a Section by id and changes ONLY the fields you send: name (not blank),
@@ -1545,13 +1553,15 @@ earlier one's result. A locked scenario skips the whole call. An older Scheduler
 tab skips this call: reload it, press Connect AI, and send again. Verify with
 scheduler_get_project. Keeps simulation results.`,
     bulkUpdateSectionsShape,
-    async ({sessionId, ...payload}) =>
-      runBulkWrite(db, sessionId,
+    async (lookup, payload) =>
+      runBulkWrite(db, lookup,
         {op: "bulk_update_sections", payload},
         payload.updates.length, packed("Section updates")),
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "scheduler_delete_sections",
     `Delete Section headers: up to 50 ids in one call. Only the header goes: its
 activities stay, and fall under the header above, if there is one. It changes no
@@ -1568,8 +1578,8 @@ in the user's Recent AI activity list: an id no Section holds. A locked scenario
 the whole call. An older Scheduler tab skips this call: reload it, press Connect
 AI, and send again. Verify with scheduler_get_project.`,
     deleteSectionsShape,
-    async ({sessionId, ...payload}) =>
-      runBulkWrite(db, sessionId,
+    async (lookup, payload) =>
+      runBulkWrite(db, lookup,
         {op: "delete_sections", payload},
         payload.ids.length, packed("Section deletions")),
   );

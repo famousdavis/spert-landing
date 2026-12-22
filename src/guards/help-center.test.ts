@@ -257,6 +257,8 @@ describe('Connect AI setup page', () => {
     expect(text).toContain("It works only with the project you connected it from, and only in the ways you allowed.");
     expect(text).toContain('it follows the project you are viewing.');
     expect(text).toContain('Signing out ends it too: if the app can&rsquo;t reach the service at that moment, it tells you and keeps trying.');
+    // 2.17.0: resolving a pairing code replaces the token the assistant before it held (MCP 1.20.0).
+    expect(text).toContain('One chat at a time: using a new code disconnects the assistant or chat you paired before.');
     expect(text).not.toContain('A code works once');
     expect(text).not.toContain('only with the project you have open');
   });

@@ -56,7 +56,18 @@ const sessionRef = {
   },
   collection: (name: string) => (name === "ops" ? opsCol : snapshotCol),
 };
-const sessionCol = {doc: () => sessionRef};
+const sessionCol = {
+  doc: () => sessionRef,
+  // The token query finds the session for as long as its document exists.
+  where: (field: string) => ({
+    limit: () => ({
+      get: async () => ({
+        docs: mockState.session !== undefined && field === "tokenHash" ?
+          [{ref: sessionRef, data: () => mockState.session}] : [],
+      }),
+    }),
+  }),
+};
 
 const mockDb = {
   collection: () => sessionCol,
@@ -152,9 +163,9 @@ beforeEach(() => {
     consentWrite: true,
     lastSeq: 1,
     browserConnectedAt: Timestamp.now(),
-    // AI-4: an hour-old createdAt; without one getSession fails closed.
+    // AI-4: an hour-old createdAt; without one resolveSession fails closed.
     createdAt: Timestamp.fromMillis(Date.now() - 60 * 60 * 1000),
-    // expiresAt omitted → getSession treats the session as live.
+    // expiresAt omitted → resolveSession treats the session as live.
   };
   mockState.snapshot = {product: {id: "p1", themes: []}};
   mockState.ops = [{seq: 1, op: "create_theme", payload: {}}];
@@ -186,12 +197,12 @@ describe("an MCP tool call fails after teardownAiSession (B-04 server side)", ()
     expect(mockState.session).toBeUndefined();
     expect(mockState.snapshot).toBeUndefined();
 
-    // A read now fails: getSession returns null → sessionNotFound().
+    // A read now fails: resolveSession finds nothing → sessionNotFound().
     const read = await call("storymap_get_product", {sessionId: SID});
     expect(read.status).toBe("error");
     expect(read.error).toBe("session_not_found");
 
-    // A write now fails too: getSession is null, and writeOpBatch's transaction
+    // A write now fails too: resolveSession finds nothing, and writeOpBatch's transaction
     // would also throw session_not_found — the AI client sees the same refusal.
     const write = await call("storymap_create_theme", {
       sessionId: SID,

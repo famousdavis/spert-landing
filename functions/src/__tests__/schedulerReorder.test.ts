@@ -11,7 +11,7 @@
 // drain-time apply.
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),
@@ -30,11 +30,12 @@ jest.mock("firebase-functions/logger", () => ({
 }));
 
 import type {DocumentData} from "firebase-admin/firestore";
-import {getSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
+import {resolveSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
+import {finds} from "./fixtures/liveSession";
 
-const mockGetSession =
-  getSession as jest.MockedFunction<typeof getSession>;
+const mockResolveSession =
+  resolveSession as jest.MockedFunction<typeof resolveSession>;
 const mockWriteOpBatch =
   writeOpBatch as jest.MockedFunction<typeof writeOpBatch>;
 const mockIsBrowserConnected =
@@ -124,7 +125,7 @@ async function call(
 }
 
 beforeEach(() => {
-  mockGetSession.mockReset();
+  mockResolveSession.mockReset();
   mockWriteOpBatch.mockReset();
   mockIsBrowserConnected.mockReset();
   mockWriteOpBatch.mockResolvedValue({firstSeq: 7, lastSeq: 7});
@@ -133,7 +134,7 @@ beforeEach(() => {
 
 describe("scheduler_reorder_activities — affectsDates polarity", () => {
   test("sequential mode → affectsDates true + sequential message", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1", dependencyMode: false});
     const res = await call(db, {
       sessionId: SID,
@@ -151,7 +152,7 @@ describe("scheduler_reorder_activities — affectsDates polarity", () => {
   });
 
   test("dependency mode → affectsDates false + display message", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1", dependencyMode: true});
     const res = await call(db, {
       sessionId: SID,
@@ -167,7 +168,7 @@ describe("scheduler_reorder_activities — affectsDates polarity", () => {
   test("absent dependencyMode → affectsDates true (finding 7)", async () => {
     // A malformed/legacy snapshot scenario with no dependencyMode key:
     // !undefined === true → default to the sequential (dates-move) message.
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1", activityIds: ["a", "b", "c"]});
     const res = await call(db, {
       sessionId: SID,
@@ -180,7 +181,7 @@ describe("scheduler_reorder_activities — affectsDates polarity", () => {
   });
 
   test("disconnected browser → the reopen-frame message", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     mockIsBrowserConnected.mockReturnValue(false);
     const {db} = makeDb({scenarioId: "s1", dependencyMode: true});
     const res = await call(db, {
@@ -196,7 +197,7 @@ describe("scheduler_reorder_activities — affectsDates polarity", () => {
 
 describe("scheduler_reorder_activities — prechecks + gate", () => {
   test("duplicate id → invalid_order, nothing written", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1", activityIds: ["a", "b", "c"]});
     const res = await call(db, {
       sessionId: SID,
@@ -211,7 +212,7 @@ describe("scheduler_reorder_activities — prechecks + gate", () => {
   });
 
   test("set mismatch (extra id) → stale_order, nothing written", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1", activityIds: ["a", "b", "c"]});
     const res = await call(db, {
       sessionId: SID,
@@ -226,7 +227,7 @@ describe("scheduler_reorder_activities — prechecks + gate", () => {
   });
 
   test("length mismatch (missing id) → stale_order", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1", activityIds: ["a", "b", "c", "d"]});
     const res = await call(db, {
       sessionId: SID,
@@ -240,7 +241,7 @@ describe("scheduler_reorder_activities — prechecks + gate", () => {
   });
 
   test("Read Mode off → read_not_permitted, snapshot not read", async () => {
-    mockGetSession.mockResolvedValue(session(false));
+    mockResolveSession.mockImplementation(finds(session(false)));
     const {db, snapshotGet} = makeDb({scenarioId: "s1"});
     const res = await call(db, {
       sessionId: SID,
@@ -254,7 +255,7 @@ describe("scheduler_reorder_activities — prechecks + gate", () => {
   });
 
   test("unknown scenario → scenario_not_found, nothing written", async () => {
-    mockGetSession.mockResolvedValue(session(true));
+    mockResolveSession.mockImplementation(finds(session(true)));
     const {db} = makeDb({scenarioId: "s1"});
     const res = await call(db, {
       sessionId: SID,

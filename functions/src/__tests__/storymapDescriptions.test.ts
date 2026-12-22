@@ -12,7 +12,7 @@
 // the write (the functions set no ignoreUndefinedProperties).
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),
@@ -38,7 +38,7 @@ import type {DocumentData} from "firebase-admin/firestore";
 import {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
 import {Client} from "@modelcontextprotocol/sdk/client/index.js";
 import {InMemoryTransport} from "@modelcontextprotocol/sdk/inMemory.js";
-import {getSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
+import {resolveSession, writeOpBatch, isBrowserConnected} from "../mcp/session";
 import {checkSessionWriteLimit} from "../mcp/rateLimit";
 import {
   registerStorymapTools,
@@ -48,9 +48,10 @@ import {
 import {registerSharedSessionTools} from "../mcp/tools/shared";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
 import {registerForecasterTools} from "../mcp/tools/forecaster";
+import {finds} from "./fixtures/liveSession";
 
-const mockGetSession =
-  getSession as jest.MockedFunction<typeof getSession>;
+const mockResolveSession =
+  resolveSession as jest.MockedFunction<typeof resolveSession>;
 const mockWriteOpBatch =
   writeOpBatch as jest.MockedFunction<typeof writeOpBatch>;
 const mockIsBrowserConnected =
@@ -79,11 +80,11 @@ afterAll(async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGetSession.mockResolvedValue({
+  mockResolveSession.mockImplementation(finds({
     appId: "storymap",
     consentRead: true,
     consentWrite: true,
-  } as unknown as DocumentData);
+  } as unknown as DocumentData));
   mockWriteOpBatch.mockResolvedValue({firstSeq: 1, lastSeq: 1});
   mockIsBrowserConnected.mockReturnValue(true);
 });
@@ -489,7 +490,7 @@ describe("Story Map's AI text calls the work a product", () => {
         path.join(__dirname, "../mcp/tools/storymap.ts"));
       // Must-find control: a returned message the scan has to see, present
       // before and after this change, so an empty or wrong read cannot pass.
-      expect(texts).toContain("Temporary error; retry.");
+      expect(texts).toContain("Snapshot read failed; retry.");
       const left: string[] = [];
       for (const text of texts) {
         for (const m of text.match(WORDS) ?? []) {

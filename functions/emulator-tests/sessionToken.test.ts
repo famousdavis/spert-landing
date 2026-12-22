@@ -1,0 +1,360 @@
+// Copyright (C) 2026 William W. Davis, MSPM, PMP. All rights reserved.
+// Licensed under the GNU General Public License v3.0.
+// See LICENSE file in the project root for full license text.
+
+// The session token, end to end: the real tool handlers against the Firestore
+// emulator. An assistant holds a token, the browser and the server hold the
+// session's document id, and neither works in the other's place.
+
+import {randomUUID} from "crypto";
+import {getApps, initializeApp} from "firebase-admin/app";
+import {getFirestore, Timestamp} from "firebase-admin/firestore";
+import type {DocumentData} from "firebase-admin/firestore";
+import type {ZodTypeAny} from "zod";
+import {generatePairingCode} from "../src/mcp/pairing";
+import {deleteSessionTree} from "../src/mcp/teardown";
+import {registerForecasterTools} from "../src/mcp/tools/forecaster";
+import {registerSchedulerTools} from "../src/mcp/tools/scheduler";
+import {registerSharedSessionTools} from "../src/mcp/tools/shared";
+import {registerStorymapTools} from "../src/mcp/tools/storymap";
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) {
+  throw new Error("Run with `npm run test:emulator`: no emulator is set.");
+}
+if (getApps().length === 0) initializeApp();
+const db = getFirestore();
+const sessions = db.collection("anonymous_sessions");
+const codes = db.collection("pairing_codes");
+
+type Body = Record<string, unknown>;
+type Handler = (a: Body) => Promise<{content: Array<{text: string}>}>;
+type Shape = Record<string, ZodTypeAny>;
+const tools = new Map<string, {shape: Shape; handler: Handler}>();
+const server = {
+  tool: (name: string, _d: string, shape: Shape, handler: Handler) => {
+    tools.set(name, {shape, handler});
+  },
+} as never;
+registerSharedSessionTools(server, db);
+registerStorymapTools(server, db);
+registerSchedulerTools(server, db);
+registerForecasterTools(server, db);
+const sessionTools =
+  [...tools].filter(([, t]) => "sessionId" in t.shape).map(([name]) => name);
+
+const HOUR = 3_600_000;
+const at = (ms: number) => Timestamp.fromMillis(Date.now() + ms);
+const REPLACED = "This connection was replaced by a newer pairing, so this " +
+  "sessionId no longer works. If you have a newer sessionId from " +
+  "resolve_session_code, use it. Otherwise ask the user to open the AI " +
+  "panel in their SPERT Suite app (the button reads AI or Connect AI) and " +
+  "give you a new code. A new code disconnects whichever assistant or chat " +
+  "is paired now.";
+const REFUSED = "This sessionId doesn't work. The session may have ended, " +
+  "or SPERT Suite may have been updated since you paired. Ask the user to " +
+  "open the AI panel in their SPERT Suite app (the button reads AI or " +
+  "Connect AI) and give you a new code.";
+const NEW_CODE = "Ask the user to close and reopen the AI panel in their " +
+  "SPERT Suite app and give you the new code.";
+const USED_EXPIRED = "This code was already used, and a used code stops " +
+  "working about a minute after that. " + NEW_CODE;
+const ENDED = "The session behind this code has ended. Ask the user to open " +
+  "the AI panel in their SPERT Suite app (the button reads AI or Connect AI) " +
+  "and give you a new code.";
+const DISCONNECTED = "An assistant or chat paired earlier is now " +
+  "disconnected. If the user doesn't recognise it, tell them.";
+
+const replies: string[] = [];
+/** Call a tool and parse its reply, keeping the text for the id check. */
+async function call(name: string, args: Body): Promise<Body> {
+  const reply = await (tools.get(name) as {handler: Handler}).handler(args);
+  replies.push(reply.content[0].text);
+  return JSON.parse(reply.content[0].text);
+}
+
+/** What a browser writes: a session, and its Read Mode snapshot. */
+async function browserSession(
+  appId: string, over: DocumentData = {}, id: string = randomUUID(),
+): Promise<string> {
+  await sessions.doc(id).set({
+    appId, createdAt: at(-HOUR), lastActiveAt: at(0), expiresAt: at(24 * HOUR),
+    browserConnectedAt: at(0), openProductId: "p", consentWrite: true,
+    consentRead: true, lastSeq: 0, appVersion: "0", ...over,
+  });
+  await sessions.doc(id).collection("snapshot").doc("current").set({
+    product: {name: "P"},
+    project: {scenarios: [
+      {id: "s1", dependencyMode: true, activities: [{id: "x"}]},
+    ]},
+  });
+  return id;
+}
+
+/** Store a live code for a session, as generatePairingCode does. */
+async function codeFor(id: string): Promise<string> {
+  const digits = Math.floor(Math.random() * 1e10).toString().padStart(10, "0");
+  await codes.doc(`CRANE-${digits}`)
+    .set({sessionId: id, used: false, expiresAt: at(15 * 60_000)});
+  return `CRANE-${digits}`;
+}
+const resolve = (code: string) => call("resolve_session_code", {code});
+const pair = async (id: string) =>
+  (await resolve(await codeFor(id))).sessionId as string;
+const info = (sessionId: string) => call("get_session_info", {sessionId});
+const theme = (sessionId: string) => call(
+  "storymap_create_theme", {sessionId, themeId: randomUUID(), name: "T"});
+
+/** The smallest value a tool's schema accepts. */
+function minimal(key: string, type: ZodTypeAny): unknown {
+  const def = type._def;
+  switch (def.typeName) {
+  case "ZodOptional":
+    return key === "scenarioId" ? "s1" : undefined;
+  case "ZodCatch": case "ZodDefault": case "ZodNullable":
+    return minimal(key, def.innerType);
+  case "ZodEffects": return minimal(key, def.schema);
+  case "ZodObject": return minimalArgs(def.shape());
+  case "ZodArray":
+    return Array.from({length: Math.max(1, def.minLength?.value ?? 0)},
+      () => minimal(key, def.type));
+  case "ZodEnum": return def.values[0];
+  case "ZodBoolean": return true;
+  case "ZodNumber": return 1;
+  case "ZodLiteral": return def.value;
+  case "ZodUnion": return minimal(key, def.options[0]);
+  default:
+    return key === "scenarioId" ? "s1" :
+      ["x", "2026-12-22", randomUUID()]
+        .find((v) => type.safeParse(v).success);
+  }
+}
+const minimalArgs = (shape: Shape): Body => Object.fromEntries(
+  Object.entries(shape).filter(([k]) => k !== "sessionId")
+    .map(([k, t]) => [k, minimal(k, t)]).filter(([, v]) => v !== undefined));
+
+const appOf = (tool: string) =>
+  /^(storymap|scheduler|forecaster)_/.exec(tool)?.[1] ?? "storymap";
+
+describe("every tool that takes a sessionId", () => {
+  test("53 of 56 do, each as a UUID string", () => {
+    expect([tools.size, sessionTools.length]).toEqual([56, 53]);
+    for (const name of sessionTools) {
+      const s = (tools.get(name) as {shape: Shape}).shape.sessionId;
+      expect([name, s._def.typeName, s.safeParse(randomUUID()).success,
+        s.safeParse("x").success]).toEqual([name, "ZodString", true, false]);
+    }
+  });
+
+  test("works with the token and is refused with the document id", async () => {
+    const ids: Record<string, string> = {};
+    const tokens: Record<string, string> = {};
+    for (const app of ["storymap", "scheduler", "forecaster"]) {
+      ids[app] = await browserSession(app);
+      tokens[app] = await pair(ids[app]);
+    }
+    const bad: unknown[] = [];
+    for (const name of sessionTools) {
+      const {shape} = tools.get(name) as {shape: Shape};
+      const args = minimalArgs(shape);
+      const app = appOf(name);
+      const good = await call(name, {...args, sessionId: tokens[app]});
+      if (["session_not_found", "session_replaced", "no_snapshot", "internal"]
+        .includes(good.error as string) ||
+        ["no_snapshot", "wrong_app"].includes(good.status as string)) {
+        bad.push([name, "token", good]);
+      }
+      const raw = await call(name, {...args, sessionId: ids[app]});
+      if (raw.error !== "session_not_found" || raw.message !== REFUSED) {
+        bad.push([name, "document id", raw]);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("one app at a time, from code to write", () => {
+  test("Story Map: read, then write", async () => {
+    const id = await browserSession("storymap");
+    const t = await pair(id);
+    expect((await call("storymap_get_product", {sessionId: t})).product)
+      .toEqual({name: "P"});
+    expect((await theme(t)).status).toBe("success");
+    const ops = await sessions.doc(id).collection("ops").get();
+    expect(ops.docs.map((d) => d.get("op"))).toEqual(["create_theme"]);
+  });
+
+  test("Scheduler: read, write, and a dependency", async () => {
+    const id = await browserSession("scheduler");
+    const t = await pair(id);
+    expect((await call("scheduler_get_project", {sessionId: t})).status)
+      .toBe("ok");
+    for (const name of ["scheduler_create_milestone",
+      "scheduler_create_dependency"]) {
+      const {shape} = tools.get(name) as {shape: Shape};
+      const body = await call(name, {...minimalArgs(shape), sessionId: t});
+      expect([name, body.status]).toEqual([name, "success"]);
+    }
+    expect((await sessions.doc(id).collection("ops").get()).size).toBe(2);
+  });
+
+  test("Forecaster: read", async () => {
+    const t = await pair(await browserSession("forecaster"));
+    expect((await call("forecaster_get_project", {sessionId: t})).status)
+      .toBe("ok");
+  });
+});
+
+test("no reply carries the document id", async () => {
+  const id = await browserSession("storymap");
+  replies.length = 0;
+  const t = await pair(id);
+  await info(t);
+  await call("storymap_get_product", {sessionId: t});
+  await theme(t);
+  expect(replies).toHaveLength(4);
+  expect(replies.filter((r) => r.includes(id))).toEqual([]);
+  // Controls: the check finds the token, which the first reply does carry, and
+  // the document id, once the user's own work is made to contain it.
+  expect(replies.filter((r) => r.includes(t))).toHaveLength(1);
+  await sessions.doc(id).collection("snapshot").doc("current")
+    .set({product: {name: id}});
+  await call("storymap_get_product", {sessionId: t});
+  expect(replies.filter((r) => r.includes(id))).toHaveLength(1);
+});
+
+describe("a newer pairing replaces the current token", () => {
+  test("at once, with the reason; the one before that is only refused",
+    async () => {
+      const id = await browserSession("storymap");
+      const [first, second] = [await pair(id), await pair(id)];
+      expect(await info(first)).toEqual(
+        {status: "error", error: "session_replaced", message: REPLACED});
+      expect((await theme(first)).error).toBe("session_replaced");
+      expect((await info(second)).status).toBe("ok");
+      const third = await pair(id);
+      expect((await info(first)).message).toBe(REFUSED);
+      expect((await info(second)).message).toBe(REPLACED);
+      expect((await info(third)).status).toBe("ok");
+    });
+
+  test("the reply says so when a new code does it, and only then", async () => {
+    const id = await browserSession("storymap");
+    const [first, second] = [await codeFor(id), await codeFor(id)];
+    const says = async (code: string) => {
+      const r = await resolve(code);
+      expect(r.status).toBe("ok");
+      return (r.message as string).includes(DISCONNECTED);
+    };
+    expect(await says(first)).toBe(false);
+    expect(await says(first)).toBe(false);
+    // Claiming the first deleted the second, so a third is made.
+    expect((await resolve(second)).message).toBe(NEW_CODE);
+    const third = await codeFor(id);
+    expect(await says(third)).toBe(true);
+    expect(await says(third)).toBe(false);
+  });
+
+  test("two resolves of one code at the same moment", async () => {
+    for (let round = 0; round < 5; round++) {
+      const code = await codeFor(await browserSession("storymap"));
+      const both = await Promise.all([resolve(code), resolve(code)]);
+      expect(both.map((b) => b.status)).toEqual(["ok", "ok"]);
+      const after = await Promise.all(
+        both.map(async (b) => {
+          const r = await info(b.sessionId as string);
+          return r.error ?? r.status;
+        }));
+      expect(after.sort()).toEqual(["ok", "session_replaced"]);
+    }
+  });
+
+  test("the write limit is the session's, not the token's", async () => {
+    const id = await browserSession("storymap");
+    let t = await pair(id);
+    for (let i = 0; i < 60; i++) await theme(t);
+    t = await pair(id);
+    const rest: unknown[] = [];
+    for (let i = 0; i < 41; i++) {
+      const r = await theme(t);
+      rest.push(r.error ?? r.status);
+    }
+    expect(rest.filter((s) => s === "success")).toHaveLength(40);
+    expect(rest[40]).toBe("rate_limited");
+  });
+});
+
+describe("pairing codes", () => {
+  test("a second resolve leaves a used code's expiry alone, and the code " +
+    "ends with it", async () => {
+    const code = await codeFor(await browserSession("storymap"));
+    await resolve(code);
+    const used = (await codes.doc(code).get()).data() as DocumentData;
+    expect(used.used).toBe(true);
+    const left = used.expiresAt.toMillis() - Date.now();
+    expect(left).toBeGreaterThan(50_000);
+    expect(left).toBeLessThanOrEqual(60_000);
+    expect((await resolve(code)).status).toBe("ok");
+    expect((await codes.doc(code).get()).get("expiresAt"))
+      .toEqual(used.expiresAt);
+    await codes.doc(code).update({expiresAt: at(-1)});
+    expect(await resolve(code)).toEqual(
+      {status: "error", error: "code_expired", message: USED_EXPIRED});
+  });
+
+  test("a code that expired unused asks for the new one", async () => {
+    const code = await codeFor(await browserSession("storymap"));
+    await codes.doc(code).update({expiresAt: at(-1)});
+    expect(await resolve(code)).toEqual(
+      {status: "error", error: "code_expired", message: NEW_CODE});
+  });
+
+  test("claiming one deletes the session's others, and no one else's",
+    async () => {
+      const id = await browserSession("storymap");
+      const mine = [await codeFor(id), await codeFor(id), await codeFor(id)];
+      const other = await codeFor(await browserSession("storymap"));
+      expect((await resolve(mine[1])).status).toBe("ok");
+      expect((await resolve(mine[0])).error).toBe("code_not_found");
+      expect((await resolve(mine[2])).error).toBe("code_not_found");
+      expect((await resolve(other)).status).toBe("ok");
+    });
+
+  const ended: Array<[string, DocumentData]> = [
+    ["expired", {expiresAt: at(-1000)}],
+    ["over 30 days old", {createdAt: at(-31 * 24 * HOUR)}],
+  ];
+  test.each(ended)("a session that is %s: its code stays unused, and it " +
+    "gets no new one", async (_name, over) => {
+    const mint = (sessionId: string) => (generatePairingCode as unknown as {
+      run: (r: object) => Promise<{code: string}>;
+    }).run({data: {sessionId}});
+    const id = await browserSession("storymap", over);
+    const code = await codeFor(id);
+    expect(await resolve(code)).toEqual(
+      {status: "error", error: "session_not_found", message: ENDED});
+    expect((await codes.doc(code).get()).get("used")).toBe(false);
+    await expect(mint(id)).rejects.toMatchObject({code: "not-found"});
+    // Control: a live session gets a code, and the code works.
+    const live = await mint(await browserSession("storymap"));
+    expect((await resolve(live.code)).status).toBe("ok");
+  });
+});
+
+test("a token ends with its session's document, and stays ended when the id " +
+  "is used again", async () => {
+  const id = await browserSession("storymap");
+  const t = await pair(id);
+  expect((await info(t)).status).toBe("ok");
+  await deleteSessionTree(db, sessions.doc(id));
+  expect((await info(t)).error).toBe("session_not_found");
+  await browserSession("storymap", {}, id);
+  expect((await info(t)).error).toBe("session_not_found");
+});
+
+test("a token that matches two sessions is refused", async () => {
+  const id = await browserSession("storymap");
+  const t = await pair(id);
+  const tokenHash = (await sessions.doc(id).get()).get("tokenHash");
+  await browserSession("storymap", {tokenHash});
+  expect((await info(t)).error).toBe("session_not_found");
+});

@@ -17,7 +17,7 @@
 // agree with the code by construction.
 
 jest.mock("../mcp/session", () => ({
-  getSession: jest.fn(),
+  resolveSession: jest.fn(),
   touchSession: jest.fn(),
   writeOpBatch: jest.fn(),
   isBrowserConnected: jest.fn(),
@@ -36,11 +36,12 @@ jest.mock("firebase-functions/logger", () => ({
 }));
 
 import type {DocumentData} from "firebase-admin/firestore";
-import {getSession, writeOpBatch} from "../mcp/session";
+import {resolveSession, writeOpBatch} from "../mcp/session";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
+import {finds} from "./fixtures/liveSession";
 
-const mockGetSession =
-  getSession as jest.MockedFunction<typeof getSession>;
+const mockResolveSession =
+  resolveSession as jest.MockedFunction<typeof resolveSession>;
 const mockWriteOpBatch =
   writeOpBatch as jest.MockedFunction<typeof writeOpBatch>;
 
@@ -175,7 +176,7 @@ const edge = {fromActivityId: "a", toActivityId: "b"};
 const activity = {id: "a", name: "A", min: 1, mostLikely: 2, max: 3};
 
 beforeEach(() => {
-  mockGetSession.mockReset();
+  mockResolveSession.mockReset();
   mockWriteOpBatch.mockReset();
   mockWriteOpBatch.mockResolvedValue({firstSeq: 1, lastSeq: 1});
 });
@@ -198,7 +199,7 @@ describe("no_snapshot: Read Mode on, no project sent yet", () => {
   test.each(SNAPSHOT_GATED)(
     "%s refuses with the full no_snapshot words, nothing queued",
     async (tool, args) => {
-      mockGetSession.mockResolvedValue(session(true));
+      mockResolveSession.mockImplementation(finds(session(true)));
       const {db, snapshotGet} = makeDb(null);
       const body = await call(db, tool, args);
       expect(body).toEqual({
@@ -213,7 +214,7 @@ describe("no_snapshot: Read Mode on, no project sent yet", () => {
 
   test("scheduler_get_project answers no_snapshot with the same words",
     async () => {
-      mockGetSession.mockResolvedValue(session(true));
+      mockResolveSession.mockImplementation(finds(session(true)));
       const {db, snapshotGet} = makeDb(null);
       const body = await call(db, "scheduler_get_project", {});
       expect(body).toEqual({status: "no_snapshot", message: NO_SNAPSHOT});
@@ -234,7 +235,7 @@ describe("dependency_mode_off: the scenario's Dependencies switch is off", () =>
   test.each(SINGLE_DEPENDENCY_TOOLS)(
     "%s refuses with the full words, nothing queued",
     async (tool, extra) => {
-      mockGetSession.mockResolvedValue(session(true));
+      mockResolveSession.mockImplementation(finds(session(true)));
       const {db} = makeDb({id: "scen-single", dependencyMode: false});
       const body = await call(db, tool,
         {scenarioId: "scen-single", ...edge, ...extra});
@@ -249,7 +250,7 @@ describe("dependency_mode_off: the scenario's Dependencies switch is off", () =>
 
   test("scheduler_bulk_create_dependencies refuses with the full words",
     async () => {
-      mockGetSession.mockResolvedValue(session(true));
+      mockResolveSession.mockImplementation(finds(session(true)));
       const {db} = makeDb({id: "scen-bulk", dependencyMode: false});
       const body = await call(db, "scheduler_bulk_create_dependencies",
         {scenarioId: "scen-bulk", dependencies: [edge]});
@@ -263,7 +264,7 @@ describe("dependency_mode_off: the scenario's Dependencies switch is off", () =>
 
   test("scheduler_bulk_import with dependencies refuses with the full words",
     async () => {
-      mockGetSession.mockResolvedValue(session(true));
+      mockResolveSession.mockImplementation(finds(session(true)));
       const {db} = makeDb({id: "scen-import", dependencyMode: false});
       const body = await call(db, "scheduler_bulk_import", {
         scenarioId: "scen-import",
@@ -284,7 +285,7 @@ describe("dependency_mode_off: the scenario's Dependencies switch is off", () =>
 describe("no_snapshot is unreachable with Read Mode off", () => {
   test("scheduler_get_project: read_not_permitted, snapshot never read",
     async () => {
-      mockGetSession.mockResolvedValue(session(false));
+      mockResolveSession.mockImplementation(finds(session(false)));
       const {db, snapshotGet} = makeDb(null);
       const body = await call(db, "scheduler_get_project", {});
       expect(body.status).toBe("read_not_permitted");
@@ -293,7 +294,7 @@ describe("no_snapshot is unreachable with Read Mode off", () => {
 
   test("a dependency write: read_not_permitted, snapshot never read",
     async () => {
-      mockGetSession.mockResolvedValue(session(false));
+      mockResolveSession.mockImplementation(finds(session(false)));
       const {db, snapshotGet} = makeDb(null);
       const body = await call(db, "scheduler_create_dependency",
         {scenarioId: "s1", ...edge});

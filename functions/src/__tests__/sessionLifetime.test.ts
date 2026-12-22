@@ -11,12 +11,18 @@
 import {Timestamp} from "firebase-admin/firestore";
 import type {DocumentData} from "firebase-admin/firestore";
 import {
+  hashToken,
   SESSION_MAX_AGE_DAYS,
-  getSession,
+  resolveSession,
   isSessionLive,
   sessionHardLimit,
   writeOpBatch,
 } from "../mcp/session";
+import {whereToken} from "./fixtures/liveSession";
+
+// The double ignores which document it is given.
+const REF = {collection: () => ({doc: () => ({})})} as unknown as
+  Parameters<typeof writeOpBatch>[1];
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-11-29T12:00:00Z");
@@ -38,7 +44,10 @@ function fakeDb(data: DocumentData): {db: unknown; opWrites: () => number} {
     collection: () => ({doc: () => docRef}),
   };
   const db = {
-    collection: () => ({doc: () => docRef}),
+    collection: () => ({
+      doc: () => docRef,
+      where: whereToken(() => docRef, () => snap),
+    }),
     runTransaction: async (
       fn: (tx: unknown) => Promise<unknown>,
     ): Promise<unknown> =>
@@ -106,7 +115,7 @@ describe("isSessionLive", () => {
   });
 });
 
-describe("getSession and writeOpBatch refuse a session past its limit", () => {
+describe("resolveSession and writeOpBatch refuse a session past its limit", () => {
   beforeEach(() => {
     jest.useFakeTimers({now: NOW});
   });
@@ -121,27 +130,32 @@ describe("getSession and writeOpBatch refuse a session past its limit", () => {
     lastSeq: 3,
   };
 
-  test("getSession serves a young session (control)", async () => {
+  test("resolveSession serves a young session (control)", async () => {
     const {db} = fakeDb({...OLD, createdAt: ago(DAY)});
-    expect(await getSession(db as never, "s")).not.toBeNull();
+    expect((await resolveSession(db as never, "t")).kind).toBe("live");
   });
 
-  test("getSession treats a 31-day-old session as absent", async () => {
+  test("resolveSession treats a 31-day-old session as absent", async () => {
     const {db} = fakeDb(OLD);
-    expect(await getSession(db as never, "s")).toBeNull();
+    expect((await resolveSession(db as never, "t")).kind).toBe("none");
   });
 
   test("writeOpBatch writes to a young session (control)", async () => {
     const {db, opWrites} = fakeDb({...OLD, createdAt: ago(DAY)});
-    await writeOpBatch(db as never, "s", [{op: "x", payload: {}}]);
+    await writeOpBatch(db as never, REF, [{op: "x", payload: {}}]);
     expect(opWrites()).toBe(1);
   });
 
   test("writeOpBatch refuses a 31-day-old session and writes no ops", async () => {
     const {db, opWrites} = fakeDb(OLD);
     await expect(
-      writeOpBatch(db as never, "s", [{op: "x", payload: {}}]),
+      writeOpBatch(db as never, REF, [{op: "x", payload: {}}]),
     ).rejects.toThrow("session_not_found");
     expect(opWrites()).toBe(0);
   });
+});
+
+test("a token is stored as its SHA-256, never as itself", () => {
+  expect(hashToken("abc")).toBe(
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 });

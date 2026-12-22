@@ -27,12 +27,14 @@ interface FakeDocRef {
   collection: (name: string) => FakeColRef;
 }
 
-// AI-4 (MCP 1.19.4): getSession and writeOpBatch refuse a session whose
+// AI-4 (MCP 1.19.4): resolveSession and writeOpBatch refuse a session whose
 // createdAt is missing or more than 30 days old, so every live fixture
 // carries one, an hour old, as a real session document does.
 const CREATED_AT = {toDate: (): Date => new Date(Date.now() - 60 * 60 * 1000)};
 
-const SID = "00000000-0000-4000-8000-000000000000";
+// The double ignores which document it is given.
+const REF = {collection: () => ({doc: () => ({})})} as unknown as
+  Parameters<typeof writeOpBatch>[1];
 
 /**
  * Build a Firestore double serving one session document and counting every
@@ -109,7 +111,7 @@ describe("writeOpBatch enforces write consent before appending", () => {
   test("a consentWrite: false session throws and writes zero ops", async () => {
     const {db, opWrites} = fakeDb({consentWrite: false, lastSeq: 0});
     await expect(
-      writeOpBatch(db as Parameters<typeof writeOpBatch>[0], SID, [
+      writeOpBatch(db as Parameters<typeof writeOpBatch>[0], REF, [
         {op: "create_theme", payload: {themeId: "t1", name: "T"}},
       ]),
     ).rejects.toThrow("write_not_permitted");
@@ -120,7 +122,7 @@ describe("writeOpBatch enforces write consent before appending", () => {
     const {db, opWrites} = fakeDb({consentWrite: true, lastSeq: 4});
     const range = await writeOpBatch(
       db as Parameters<typeof writeOpBatch>[0],
-      SID,
+      REF,
       [
         {op: "create_theme", payload: {themeId: "t1", name: "T"}},
         {op: "create_theme", payload: {themeId: "t2", name: "U"}},

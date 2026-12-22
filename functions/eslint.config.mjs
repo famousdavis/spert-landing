@@ -7,7 +7,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // Built output and files outside the typed project.
-  {ignores: ["lib/**", "generated/**", "eslint.config.mjs", "jest.config.js"]},
+  {ignores: ["lib/**", "generated/**", "eslint.config.mjs", "jest*.config.js"]},
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

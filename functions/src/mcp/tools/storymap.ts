@@ -4,21 +4,22 @@
 
 import {z} from "zod";
 import type {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
-import type {DocumentData, Firestore} from "firebase-admin/firestore";
+import type {Firestore} from "firebase-admin/firestore";
 import {
-  getSession,
   touchSession,
   writeOpBatch,
   isBrowserConnected,
 } from "../session";
+import {snapshotRef} from "../liveSession";
+import {logCaught} from "../errors";
 import {checkSessionWriteLimit} from "../rateLimit";
 import {
   ok,
-  sessionNotFound,
   readNotPermitted,
   rateLimited,
-  writeNotPermitted,
+  writeFailure,
   checkSessionAppId,
+  sessionTool,
   checkPayloadSize,
   BULK_BYTE_LIMIT,
 } from "./shared";
@@ -225,7 +226,9 @@ export function registerStorymapTools(
   server: McpServer,
   db: Firestore,
 ): void {
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_import",
     `Build a complete story map in one operation. This is the PRIMARY
 write tool.
@@ -270,7 +273,7 @@ ${DESCRIPTIONS_MARKER}`,
         themes: z.array(themeSchema).min(1).max(5),
       }),
     },
-    async ({sessionId, structure}) => {
+    async (lookup, {structure}) => {
       // The guard measures the op exactly as it would be written.
       const op = {op: "bulk_import", payload: structure};
       const sizeErr = checkPayloadSize(op.op, op.payload, (bytes) =>
@@ -279,38 +282,23 @@ ${DESCRIPTIONS_MARKER}`,
           "added), or import short text now and add long descriptions and " +
           "notes with storymap_bulk_update_ribs."));
       if (sizeErr) return sizeErr;
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [op]);
+        await writeOpBatch(db, session.ref, [op]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
       const ribCount = structure.themes.reduce(
         (sum, t) =>
           sum + t.backbones.reduce((b, bb) => b + bb.ribs.length, 0),
         0,
       );
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         themeCount: structure.themes.length,
@@ -325,39 +313,28 @@ ${DESCRIPTIONS_MARKER}`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_get_product",
     `Read the current story map structure. Only available when the user
 has enabled Read Mode in the Connect AI panel.
 ${DESCRIPTIONS_MARKER}`,
     {sessionId: z.string().uuid()},
-    async ({sessionId}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!session.consentRead) return readNotPermitted();
+      if (!session.data.consentRead) return readNotPermitted();
       try {
-        await touchSession(db, sessionId);
+        await touchSession(session.ref);
       } catch {
         // non-fatal: presence refresh is best-effort
       }
       try {
-        const snap = await db
-          .collection("anonymous_sessions")
-          .doc(sessionId)
-          .collection("snapshot")
-          .doc("current")
-          .get();
+        const snap = await snapshotRef(session).get();
         if (!snap.exists) {
           return ok({
             status: "no_snapshot",
@@ -368,7 +345,8 @@ ${DESCRIPTIONS_MARKER}`,
         }
         const data = snap.data();
         return ok({status: "ok", product: data?.product ?? null});
-      } catch {
+      } catch (e: unknown) {
+        logCaught("snapshot read", e);
         return ok({
           status: "error",
           error: "internal",
@@ -378,7 +356,9 @@ ${DESCRIPTIONS_MARKER}`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_create_theme",
     `Add a new theme to the open story map, with an optional description.
 FOR TARGETED ADDITIONS to an existing map only. To build a new map
@@ -400,25 +380,17 @@ ${DESCRIPTIONS_MARKER}`,
       name: z.string().min(1).max(1000),
       description: z.string().max(2000).optional(),
     },
-    async ({sessionId, themeId, name, description}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {themeId, name, description}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
         // Conditional spread: the Admin SDK refuses a payload holding an
         // undefined value (functions set no ignoreUndefinedProperties).
-        await writeOpBatch(db, sessionId, [{
+        await writeOpBatch(db, session.ref, [{
           op: "create_theme",
           payload: {
             themeId,
@@ -427,16 +399,9 @@ ${DESCRIPTIONS_MARKER}`,
           },
         }]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         themeId,
@@ -449,7 +414,9 @@ ${DESCRIPTIONS_MARKER}`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_create_backbone",
     `Add a new backbone under an existing theme.
 FOR TARGETED ADDITIONS to an existing map only. Prefer
@@ -471,23 +438,15 @@ ${DESCRIPTIONS_MARKER}`,
       name: z.string().min(1).max(1000),
       description: z.string().max(2000).optional(),
     },
-    async ({sessionId, themeId, backboneId, name, description}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {themeId, backboneId, name, description}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [{
+        await writeOpBatch(db, session.ref, [{
           op: "create_backbone",
           payload: {
             themeId,
@@ -497,16 +456,9 @@ ${DESCRIPTIONS_MARKER}`,
           },
         }]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         backboneId,
@@ -519,7 +471,9 @@ ${DESCRIPTIONS_MARKER}`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_create_rib",
     `Add a new rib item to an existing backbone.
 FOR TARGETED ADDITIONS to an existing map only. Prefer
@@ -545,8 +499,7 @@ IDEMPOTENCY: calling twice with the same ribId is a no-op.`,
       category: z.enum(["core", "non-core"]).optional(),
       notes: z.string().max(2000).optional(),
     },
-    async ({
-      sessionId,
+    async (lookup, {
       themeId,
       backboneId,
       ribId,
@@ -555,22 +508,14 @@ IDEMPOTENCY: calling twice with the same ribId is a no-op.`,
       category,
       notes,
     }) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [{
+        await writeOpBatch(db, session.ref, [{
           op: "create_rib",
           payload: {
             themeId,
@@ -583,16 +528,9 @@ IDEMPOTENCY: calling twice with the same ribId is a no-op.`,
           },
         }]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         ribId,
@@ -605,7 +543,9 @@ IDEMPOTENCY: calling twice with the same ribId is a no-op.`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_update_theme",
     `Update an existing theme's name and/or description.
 Both fields are optional — provide only those to change. Call
@@ -617,31 +557,23 @@ No-op on the browser if the themeId does not exist. Calling with no
 updateable fields returns success without writing an op.
 ${DESCRIPTIONS_MARKER}`,
     updateThemeShape,
-    async ({sessionId, themeId, name, description}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {themeId, name, description}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
       if (name === undefined && description === undefined) {
         return ok({
           status: "success",
           themeId,
-          browserConnected: isBrowserConnected(session),
+          browserConnected: isBrowserConnected(session.data),
           message: "No fields to update; nothing written.",
         });
       }
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [{
+        await writeOpBatch(db, session.ref, [{
           op: "update_theme",
           payload: {
             themeId,
@@ -650,16 +582,9 @@ ${DESCRIPTIONS_MARKER}`,
           },
         }]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         themeId,
@@ -672,7 +597,9 @@ ${DESCRIPTIONS_MARKER}`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_update_backbone",
     `Update an existing backbone's name and/or description.
 All fields are optional — provide only those to change. Call
@@ -688,31 +615,23 @@ No-op on the browser if the backboneId does not exist. Calling
 with no updateable fields returns success without writing an op.
 ${DESCRIPTIONS_MARKER}`,
     updateBackboneShape,
-    async ({sessionId, themeId, backboneId, name, description}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {themeId, backboneId, name, description}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
       if (name === undefined && description === undefined) {
         return ok({
           status: "success",
           backboneId,
-          browserConnected: isBrowserConnected(session),
+          browserConnected: isBrowserConnected(session.data),
           message: "No fields to update; nothing written.",
         });
       }
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [{
+        await writeOpBatch(db, session.ref, [{
           op: "update_backbone",
           payload: {
             themeId,
@@ -722,16 +641,9 @@ ${DESCRIPTIONS_MARKER}`,
           },
         }]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         backboneId,
@@ -744,7 +656,9 @@ ${DESCRIPTIONS_MARKER}`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_update_rib",
     `Update one or more fields on an existing rib item.
 All fields are optional — provide only those to change. Call
@@ -763,8 +677,7 @@ moved (storymap_move_rib) and your cached themeId/backboneId is
 stale; re-read IDs with storymap_get_product after any move. Calling
 with no updateable fields returns success without writing an op.`,
     updateRibShape,
-    async ({
-      sessionId,
+    async (lookup, {
       themeId,
       backboneId,
       ribId,
@@ -774,18 +687,10 @@ with no updateable fields returns success without writing an op.`,
       notes,
       size,
     }) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
       if (
         name === undefined &&
@@ -797,13 +702,13 @@ with no updateable fields returns success without writing an op.`,
         return ok({
           status: "success",
           ribId,
-          browserConnected: isBrowserConnected(session),
+          browserConnected: isBrowserConnected(session.data),
           message: "No fields to update; nothing written.",
         });
       }
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [{
+        await writeOpBatch(db, session.ref, [{
           op: "update_rib",
           payload: {
             themeId,
@@ -818,16 +723,9 @@ with no updateable fields returns success without writing an op.`,
           },
         }]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         ribId,
@@ -842,7 +740,9 @@ with no updateable fields returns success without writing an op.`,
 
   // --- Phase 2: release planning -------------------------------------
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_create_release",
     `Create a named release in the open story map.
 Generate a fresh UUID for releaseId. Does NOT require reading the
@@ -858,36 +758,21 @@ rate-limit token.`,
       releaseId: entityIdSchema,
       name: z.string().min(1).max(1000),
     },
-    async ({sessionId, releaseId, name}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {releaseId, name}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "create_release", payload: {releaseId, name}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         releaseId,
@@ -900,7 +785,9 @@ rate-limit token.`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_allocate_rib",
     `Allocate a rib 100% to a release.
 PREREQUISITES: call storymap_get_product first (Read Mode required)
@@ -917,36 +804,21 @@ Chain calls back-to-back within one response; do not yield between calls.`,
       ribId: entityIdSchema,
       releaseId: entityIdSchema,
     },
-    async ({sessionId, ribId, releaseId}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {ribId, releaseId}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "allocate_rib", payload: {ribId, releaseId}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         ribId,
@@ -959,7 +831,9 @@ Chain calls back-to-back within one response; do not yield between calls.`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_unassign_rib",
     `Remove ALL release allocations from a rib.
 PREREQUISITES: call storymap_get_product first (Read Mode required)
@@ -973,36 +847,21 @@ Chain calls back-to-back within one response; do not yield between calls.`,
       sessionId: z.string().uuid(),
       ribId: entityIdSchema,
     },
-    async ({sessionId, ribId}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {ribId}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "unassign_rib", payload: {ribId}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         ribId,
@@ -1017,7 +876,9 @@ Chain calls back-to-back within one response; do not yield between calls.`,
 
   // --- Phase 3: sizing -----------------------------------------------
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_size_rib",
     `Assign a t-shirt size to an unsized rib.
 PREREQUISITES: call storymap_get_product first (Read Mode required)
@@ -1040,36 +901,21 @@ Chain calls back-to-back within one response; do not yield between calls.`,
       // validate against the live mapping. Bounded like an id token.
       size: z.string().min(1).max(100),
     },
-    async ({sessionId, ribId, size}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {ribId, size}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "size_rib", payload: {ribId, size}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         ribId,
@@ -1084,7 +930,9 @@ Chain calls back-to-back within one response; do not yield between calls.`,
 
   // --- Phase 4: bulk operations --------------------------------------
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_create_releases",
     `Create multiple named releases in one call.
 Generate a fresh UUID for each releaseId. Does NOT require Read Mode.
@@ -1099,36 +947,21 @@ Max 50 releases per call; split larger sets across multiple calls.`,
         name: z.string().min(1).max(1000),
       })).min(1).max(50),
     },
-    async ({sessionId, releases}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {releases}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "bulk_create_releases", payload: {releases}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         count: releases.length,
@@ -1142,7 +975,9 @@ Max 50 releases per call; split larger sets across multiple calls.`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_allocate",
     `Allocate many ribs to releases in one call. Each entry assigns one
 rib 100% to one release.
@@ -1159,36 +994,21 @@ Max 500 allocations per call; split larger sets across multiple calls.`,
         releaseId: entityIdSchema,
       })).min(1).max(500),
     },
-    async ({sessionId, allocations}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {allocations}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "bulk_allocate", payload: {allocations}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         count: allocations.length,
@@ -1202,7 +1022,9 @@ Max 500 allocations per call; split larger sets across multiple calls.`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_size",
     `Assign t-shirt sizes to many ribs in one call.
 PREREQUISITES: call storymap_get_product first (Read Mode required)
@@ -1221,36 +1043,21 @@ Max 500 sizings per call; split larger sets across multiple calls.`,
         size: z.string().min(1).max(100),
       })).min(1).max(500),
     },
-    async ({sessionId, sizes}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {sizes}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "bulk_size", payload: {sizes}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         count: sizes.length,
@@ -1265,7 +1072,9 @@ Max 500 sizings per call; split larger sets across multiple calls.`,
   );
 
   // --- Phase 5: bulk unassign ----------------------------------------
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_unassign",
     `Removes all release allocations from multiple ribs in one call.
 Requires Read Mode — call storymap_get_product first to obtain ribIds
@@ -1280,36 +1089,21 @@ Max 500 ribIds per call; split larger batches.`,
       sessionId: z.string().uuid(),
       ribIds: z.array(entityIdSchema).min(1).max(500),
     },
-    async ({sessionId, ribIds}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {ribIds}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "bulk_unassign", payload: {ribIds}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         count: ribIds.length,
@@ -1324,7 +1118,9 @@ Max 500 ribIds per call; split larger batches.`,
   );
 
   // --- Phase 6: bulk update ribs -------------------------------------
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_update_ribs",
     `
 Update description, category, and/or notes on multiple rib items in one call.
@@ -1356,40 +1152,25 @@ follow-up call.`,
         notes: z.string().max(2000).optional(),
       })).min(1).max(500),
     },
-    async ({sessionId, updates}) => {
+    async (lookup, {updates}) => {
       // The guard measures the op exactly as it would be written.
       const op = {op: "bulk_update_ribs", payload: {updates}};
       const sizeErr = checkPayloadSize(op.op, op.payload, (bytes) =>
         tooLarge(bytes, "send the updates across several " +
           "storymap_bulk_update_ribs calls."));
       if (sizeErr) return sizeErr;
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [op]);
+        await writeOpBatch(db, session.ref, [op]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         count: updates.length,
@@ -1404,7 +1185,9 @@ follow-up call.`,
   );
 
   // --- Phase 7: move rib ---------------------------------------------
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_move_rib",
     `Moves a rib item to a different backbone and/or reassigns its release
 allocation, in one call. Provide targetBackboneId, targetReleaseId, or
@@ -1430,31 +1213,23 @@ storymap_unassign_rib alone.
 If Read Mode is enabled, verify the result with storymap_get_product.
 Chain calls back-to-back within one response; do not yield between calls.`,
     moveRibShape,
-    async ({sessionId, ribId, targetBackboneId, targetReleaseId}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {ribId, targetBackboneId, targetReleaseId}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
       if (targetBackboneId === undefined && targetReleaseId === undefined) {
         return ok({
           status: "success",
           ribId,
-          browserConnected: isBrowserConnected(session),
+          browserConnected: isBrowserConnected(session.data),
           message: "No target provided; nothing written.",
         });
       }
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [{
+        await writeOpBatch(db, session.ref, [{
           op: "move_rib",
           payload: {
             ribId,
@@ -1463,16 +1238,9 @@ Chain calls back-to-back within one response; do not yield between calls.`,
           },
         }]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         ribId,
@@ -1485,7 +1253,9 @@ Chain calls back-to-back within one response; do not yield between calls.`,
     },
   );
 
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_move_ribs",
     `Moves multiple rib items in one call — each entry relocates one rib to
 a different backbone and/or reassigns its release allocation. Provide
@@ -1507,36 +1277,21 @@ reorg-sized work — one call consumes one rate-limit token regardless
 of array size. Verify results with storymap_get_product after.
 Max 500 moves per call; split larger sets across multiple calls.`,
     bulkMoveRibsShape,
-    async ({sessionId, moves}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {moves}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "bulk_move_ribs", payload: {moves}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         count: moves.length,
@@ -1551,7 +1306,9 @@ Max 500 moves per call; split larger sets across multiple calls.`,
   );
 
   // --- Phase 8: append rib note (non-destructive) --------------------
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_append_rib_note",
     `Appends text to a rib item's notes — the existing notes are kept and
 your text is added after a blank line. Never overwrites. To REPLACE a
@@ -1565,36 +1322,21 @@ and to verify or recover a skip: storymap_get_product returns each
 rib's notes when notesIncluded is true.
 Chain calls back-to-back within one response; do not yield between calls.`,
     appendRibNoteShape,
-    async ({sessionId, ribId, text}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {ribId, text}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "append_rib_note", payload: {ribId, text}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         ribId,
@@ -1608,7 +1350,9 @@ Chain calls back-to-back within one response; do not yield between calls.`,
   );
 
   // --- Phase 8: bulk append rib notes --------------------------------
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_append_rib_notes",
     `Appends text to many rib items' notes in one call — each entry keeps
 the rib's existing notes and adds your text after a blank line. Never
@@ -1632,36 +1376,21 @@ reliably construct — if you are Copilot, use sequential
 storymap_append_rib_note calls instead.
 Chain calls back-to-back within one response; do not yield between calls.`,
     bulkAppendRibNotesShape,
-    async ({sessionId, notes}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+    async (lookup, {notes}) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "bulk_append_rib_notes", payload: {notes}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         count: notes.length,
@@ -1676,7 +1405,9 @@ Chain calls back-to-back within one response; do not yield between calls.`,
   );
 
   // --- Phase 9: bulk update backbone descriptions --------------------
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "storymap_bulk_update_backbones",
     `Sets the description of many backbones in one call. Provide an updates
 array of {backboneId, description} objects; an empty string ("") clears a
@@ -1698,38 +1429,23 @@ for each backbone instead.
 Chain calls back-to-back within one response; do not yield between calls.
 ${DESCRIPTIONS_MARKER}`,
     bulkUpdateBackbonesShape,
-    async ({sessionId, updates}) => {
+    async (lookup, {updates}) => {
       // `updates` is read only after the appId guard: the registration test
       // calls every tool with {sessionId} alone.
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
-      const appErr = checkSessionAppId(session, "storymap", false);
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
+      const appErr = checkSessionAppId(session.data, "storymap", false);
       if (appErr) return appErr;
-      if (!checkSessionWriteLimit(sessionId)) return rateLimited();
+      if (!checkSessionWriteLimit(session.ref.id)) return rateLimited();
       try {
-        await writeOpBatch(db, sessionId, [
+        await writeOpBatch(db, session.ref, [
           {op: "bulk_update_backbones", payload: {updates}},
         ]);
       } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg === "session_not_found") return sessionNotFound();
-        if (msg === "write_not_permitted") return writeNotPermitted();
-        return ok({
-          status: "error",
-          error: "internal",
-          message: `Op write failed: ${msg}`,
-        });
+        return writeFailure(e);
       }
-      const connected = isBrowserConnected(session);
+      const connected = isBrowserConnected(session.data);
       return ok({
         status: "success",
         count: updates.length,

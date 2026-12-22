@@ -4,16 +4,16 @@
 
 import {z} from "zod";
 import type {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
-import type {DocumentData, Firestore} from "firebase-admin/firestore";
-import {getSession, touchSession} from "../session";
+import type {Firestore} from "firebase-admin/firestore";
+import {touchSession} from "../session";
+import {snapshotRef} from "../liveSession";
+import {logCaught} from "../errors";
 import {
   ok,
-  sessionNotFound,
   readNotPermitted,
   checkSessionAppId,
+  sessionTool,
 } from "./shared";
-
-const SESSIONS = "anonymous_sessions";
 
 // The distribution list is DUPLICATED VERBATIM from the Forecaster client
 // (src/shared/types/burn-up.ts DISTRIBUTION_TYPES). The two repos share no
@@ -171,7 +171,9 @@ export function registerForecasterTools(
   server: McpServer,
   db: Firestore,
 ): void {
-  server.tool(
+  sessionTool(
+    server,
+    db,
     "forecaster_get_project",
     `Read the open SPERT Forecaster project: its configuration, sprint history,
 milestones, productivity adjustments, the forecast inputs in force, and the
@@ -191,34 +193,25 @@ Forecaster uses Monte Carlo simulation over velocity. It is NOT three-point
 PERT; there is no (O + 4M + P) / 6 in this app. Call forecaster_explain_method
 before explaining the maths.`,
     {sessionId: z.string().uuid()},
-    async ({sessionId}) => {
-      let session: DocumentData | null;
-      try {
-        session = await getSession(db, sessionId);
-      } catch {
-        return ok({
-          status: "error",
-          error: "internal",
-          message: "Temporary error; retry.",
-        });
-      }
-      if (!session) return sessionNotFound();
+    async (lookup) => {
+      const found = await lookup();
+      if ("refusal" in found) return found.refusal;
+      const {session} = found;
       // strict: true — unlike the siblings. Forecaster has written an appId
       // since its first release, so there is no rollout window to tolerate,
       // and the Firestore create rule allows appId via hasOnly rather than
       // requiring it via hasAll. A session with no appId is therefore some
       // other app's, and must be refused.
-      const appErr = checkSessionAppId(session, "forecaster", true);
+      const appErr = checkSessionAppId(session.data, "forecaster", true);
       if (appErr) return appErr;
-      if (!session.consentRead) return readNotPermitted();
+      if (!session.data.consentRead) return readNotPermitted();
       try {
-        await touchSession(db, sessionId);
+        await touchSession(session.ref);
       } catch {
         // non-fatal: presence refresh is best-effort
       }
       try {
-        const snap = await db.collection(SESSIONS).doc(sessionId)
-          .collection("snapshot").doc("current").get();
+        const snap = await snapshotRef(session).get();
         if (!snap.exists) {
           return ok({
             status: "no_snapshot",
@@ -236,7 +229,8 @@ before explaining the maths.`,
           });
         }
         return ok({status: "ok", project});
-      } catch {
+      } catch (e: unknown) {
+        logCaught("snapshot read", e);
         return ok({
           status: "error",
           error: "internal",
