@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.16.5',
+    date: 'December 21, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'Connect AI: when Read Mode is on, the copy of your project kept for your AI assistant is now accepted only for a Connect AI session that has Read Mode on, only with the fields the SPERT® apps send, and only with an expiry date at most eight days ahead. The apps already send it that way, so nothing you use behaves differently.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.16.4',
     date: 'December 13, 2026',
     sections: [

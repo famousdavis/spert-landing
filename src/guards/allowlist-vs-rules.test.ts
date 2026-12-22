@@ -134,6 +134,8 @@ interface Uncovered {
 const KNOWN_UNCOVERED: Readonly<Record<string, string>> = {
   ganttAppSnapshotFields:
     'snapshot site keeps its own suite - rules-tests/ganttapp-snapshot-fields.test.ts',
+  connectAiSnapshotFields:
+    'a union no single app writes, under a parent session - rules-tests/anonymous-sessions-subcollections.test.ts',
 };
 
 const RULES_PATH = resolve(process.cwd(), 'firestore.rules');

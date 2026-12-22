@@ -177,37 +177,187 @@ describe('snapshot: what the apps write', () => {
 });
 
 describe('snapshot: the shape of a write', () => {
-  it('ALLOWED: a write with no parent session', async () => {
-    await assertSucceeds(setDoc(snapRef(), snapshotDoc()));
+  it('ALLOWED: expiresAt 7 days ahead, as the apps send it', async () => {
+    await seedSession();
+    await assertSucceeds(setDoc(snapRef(), snapshotDoc('product', { expiresAt: inDays(7) })));
   });
 
-  it('ALLOWED: a document id other than `current`', async () => {
-    await seedSession();
-    await assertSucceeds(setDoc(snapRef(browser(), 'other'), snapshotDoc()));
+  it('DENIED: a write with no parent session', async () => {
+    await assertFails(setDoc(snapRef(), snapshotDoc()));
   });
 
-  it('ALLOWED: a field none of the apps send', async () => {
+  it('DENIED: a document id other than `current`', async () => {
     await seedSession();
-    await assertSucceeds(setDoc(snapRef(), snapshotDoc('product', { extra: 1 })));
+    await assertFails(setDoc(snapRef(browser(), 'other'), snapshotDoc()));
   });
 
-  it('ALLOWED: no expiresAt', async () => {
+  it('DENIED: a field none of the apps send', async () => {
     await seedSession();
-    await assertSucceeds(
+    await assertFails(setDoc(snapRef(), snapshotDoc('product', { extra: 1 })));
+  });
+
+  it('DENIED: no expiresAt', async () => {
+    await seedSession();
+    await assertFails(
       setDoc(snapRef(), { product: { id: 'p1' }, updatedAt: serverTimestamp() }),
     );
   });
 
-  it('ALLOWED: expiresAt as a string', async () => {
+  it('DENIED: expiresAt as a string', async () => {
     await seedSession();
-    await assertSucceeds(
+    await assertFails(
       setDoc(snapRef(), snapshotDoc('product', { expiresAt: inDays(7).toISOString() })),
     );
   });
 
-  it('ALLOWED: expiresAt 9 days ahead', async () => {
+  it('DENIED: expiresAt 9 days ahead', async () => {
     await seedSession();
-    await assertSucceeds(setDoc(snapRef(), snapshotDoc('product', { expiresAt: inDays(9) })));
+    await assertFails(setDoc(snapRef(), snapshotDoc('product', { expiresAt: inDays(9) })));
+  });
+
+  it('DENIED: an update that breaks the shape of a snapshot already there', async () => {
+    await seedSession();
+    await seedSnapshot();
+    await assertFails(updateDoc(snapRef(), { extra: 1 }));
+    await assertFails(updateDoc(snapRef(), { expiresAt: inDays(9) }));
+    await assertSucceeds(updateDoc(snapRef(), { expiresAt: inDays(7) }));
+  });
+
+  it('after the session is gone: a write is DENIED, the delete is still ALLOWED', async () => {
+    await seedSession();
+    await assertSucceeds(setDoc(snapRef(), snapshotDoc()));
+    await asAdmin((db) => deleteDoc(doc(db, COL, SID)));
+    await assertFails(setDoc(snapRef(), snapshotDoc()));
+    await assertSucceeds(deleteDoc(snapRef()));
+  });
+
+  it('ACCEPTED (M-01, bounded and not closed): a client may store a snapshot under a session it created', async () => {
+    // A session is created without sign-in, so the rule cannot say who is
+    // writing. What it stores is bounded: these fields, and 8 days.
+    await assertSucceeds(setDoc(doc(browser(), COL, SID), sessionDoc()));
+    await assertSucceeds(setDoc(snapRef(), snapshotDoc()));
+  });
+});
+
+describe('snapshot: Read Mode must be on in the session', () => {
+  it('ALLOWED with consentRead true, DENIED with it false', async () => {
+    await seedSession({ consentRead: true });
+    await assertSucceeds(setDoc(snapRef(), snapshotDoc()));
+    await seedSession({ consentRead: false });
+    await assertFails(setDoc(snapRef(), snapshotDoc()));
+  });
+
+  it('a tab that missed the switch-off: its write is DENIED, the delete still ALLOWED', async () => {
+    await seedSession({ consentRead: true });
+    await assertSucceeds(setDoc(snapRef(), snapshotDoc()));
+    await assertSucceeds(
+      updateDoc(doc(browser(), COL, SID), { consentRead: false, lastActiveAt: serverTimestamp() }),
+    );
+    await assertFails(setDoc(snapRef(), snapshotDoc()));
+    await assertSucceeds(deleteDoc(snapRef()));
+  });
+});
+
+/**
+ * Each app's own writes, in the order the app issues them. The steps are the
+ * same in all three hooks (`useAiConnectivity`): the consent write is awaited,
+ * and the snapshot follows it.
+ */
+const APPS = [
+  { appId: 'storymap', key: 'product', consentWrite: true },
+  { appId: 'scheduler', key: 'project', consentWrite: true },
+  { appId: 'forecaster', key: 'project', consentWrite: false },
+] as const;
+
+describe.each(APPS)('snapshot: the order $appId writes in', ({ appId, key, consentWrite }) => {
+  const sessionRef = () => doc(browser(), COL, SID);
+  const create = (consentRead: boolean) =>
+    assertSucceeds(setDoc(sessionRef(), sessionDoc({ appId, consentWrite, consentRead })));
+  const push = () => assertSucceeds(setDoc(snapRef(), snapshotDoc(key)));
+  /** `changePermissions`. */
+  const toggle = (consentRead: boolean) =>
+    assertSucceeds(updateDoc(sessionRef(), { consentRead, lastActiveAt: serverTimestamp() }));
+  /** Connect AI pressed again on a stored session. */
+  const reconnect = (consentRead: boolean) =>
+    assertSucceeds(
+      updateDoc(sessionRef(), {
+        consentRead,
+        openProductId: 'p1',
+        lastActiveAt: serverTimestamp(),
+        browserConnectedAt: serverTimestamp(),
+        expiresAt: inDays(7),
+      }),
+    );
+  const heartbeat = () =>
+    assertSucceeds(
+      updateDoc(sessionRef(), {
+        browserConnectedAt: serverTimestamp(),
+        lastActiveAt: serverTimestamp(),
+        expiresAt: inDays(7),
+        openProductId: 'p1',
+      }),
+    );
+
+  it('connect with Read Mode on, then the snapshot, then a refresh of it', async () => {
+    await create(true);
+    await heartbeat();
+    await push();
+    await push();
+  });
+
+  it('connect with Read Mode off, switch it on, then the snapshot', async () => {
+    await create(false);
+    await heartbeat();
+    await toggle(true);
+    await push();
+  });
+
+  it('reconnect a stored session, Read Mode on before and after', async () => {
+    await seedSession({ appId, consentWrite, consentRead: true });
+    await seedSnapshot();
+    await reconnect(true);
+    await heartbeat();
+    await push();
+  });
+
+  it('reconnect a stored session, Read Mode off before and on now', async () => {
+    await seedSession({ appId, consentWrite, consentRead: false });
+    await reconnect(true);
+    await push();
+  });
+
+  it('switch Read Mode off (the snapshot is deleted), and on again', async () => {
+    await create(true);
+    await push();
+    await toggle(false);
+    await assertSucceeds(deleteDoc(snapRef()));
+    await toggle(true);
+    await push();
+  });
+});
+
+describe('snapshot: Forecaster resumes on page load', () => {
+  const sessionRef = () => doc(browser(), COL, SID);
+  const forecaster = { appId: 'forecaster', consentWrite: false };
+
+  it('Read Mode on in both places: read the session, then the snapshot', async () => {
+    await seedSession({ ...forecaster, consentRead: true });
+    const session = await assertSucceeds(getDoc(sessionRef()));
+    expect(session.data()?.consentRead).toBe(true);
+    await assertSucceeds(setDoc(snapRef(), snapshotDoc('project')));
+  });
+
+  it('on in the browser, off in the session: write it back, then the snapshot', async () => {
+    await seedSession({ ...forecaster, consentRead: false });
+    await assertSucceeds(updateDoc(sessionRef(), { consentRead: true }));
+    await assertSucceeds(setDoc(snapRef(), snapshotDoc('project')));
+  });
+
+  it('off in the browser, on in the session: write it back, then delete the snapshot', async () => {
+    await seedSession({ ...forecaster, consentRead: true });
+    await seedSnapshot();
+    await assertSucceeds(updateDoc(sessionRef(), { consentRead: false }));
+    await assertSucceeds(deleteDoc(snapRef()));
   });
 });
 
