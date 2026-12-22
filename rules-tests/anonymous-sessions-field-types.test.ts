@@ -128,6 +128,8 @@ const UPDATES: Array<[string, () => Fields]> = [
   ['visibility, no project open', () => ({ browserConnectedAt: now(), openProductId: null })],
   ['project change', () => ({ openProductId: 'p2', lastActiveAt: now() })],
   ['permission change', () => ({ consentRead: true, lastActiveAt: now() })],
+  // Forecaster's restoreConsent. The rule still tests the stored project id.
+  ['consent restored', () => ({ consentRead: true })],
 ];
 
 describe.each(APPS)('ALLOWED: every session write $appId makes', (app) => {
@@ -140,9 +142,9 @@ describe.each(APPS)('ALLOWED: every session write $appId makes', (app) => {
     await assertSucceeds(update(payload()));
   });
 
-  it('a heartbeat after one that found no project open', async () => {
+  it.each(UPDATES)('%s, on a session stored with no project open', async (_name, payload) => {
     await seed({ ...app, openProductId: null });
-    await assertSucceeds(update({ browserConnectedAt: now(), lastActiveAt: now(), expiresAt: inDays(7), openProductId: null }));
+    await assertSucceeds(update(payload()));
   });
 });
 
