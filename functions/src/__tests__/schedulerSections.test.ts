@@ -194,7 +194,8 @@ describe.each([
   test("queues the op verbatim, without Read Mode, and never reads the " +
     "snapshot", async () => {
     mockResolveSession.mockImplementation(finds(
-      {consentRead: false} as unknown as DocumentData, {id: "doc-id"}));
+      {appId: "scheduler", consentRead: false} as unknown as DocumentData,
+      {id: "doc-id"}));
     const body = await call(tool, {sessionId: SID, ...payload});
     expect(body.status).toBe("success");
     expect(body.packed).toBe(count);
@@ -206,7 +207,8 @@ describe.each([
   test("passes a scenarioId through, and keeps the session id out of the op",
     async () => {
       mockResolveSession.mockImplementation(finds(
-        {consentRead: true} as unknown as DocumentData, {id: "doc-id"}));
+        {appId: "scheduler", consentRead: true} as unknown as DocumentData,
+        {id: "doc-id"}));
       await call(tool, {sessionId: SID, scenarioId: "s2", ...payload});
       const sent = mockWriteOpBatch.mock.calls[0][2][0].payload;
       expect(sent).toEqual({scenarioId: "s2", ...payload});

@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import {createHash} from "crypto";
-import {FieldValue} from "firebase-admin/firestore";
+import {FieldValue, Timestamp} from "firebase-admin/firestore";
 import type {
   DocumentData,
   DocumentReference,
@@ -136,14 +136,16 @@ export async function touchSession(ref: DocumentReference): Promise<void> {
 }
 
 /**
- * Whether the browser sent a heartbeat within the last 90 seconds.
+ * Whether the browser sent a heartbeat within the last 90 seconds. Never
+ * throws: the write tools call it after their op is stored, so a stored value
+ * that is not a Timestamp reads as not connected.
  *
  * @param {DocumentData} session Session document data.
  * @return {boolean} True if a recent browserConnectedAt exists.
  */
 export function isBrowserConnected(session: DocumentData): boolean {
-  const t = session.browserConnectedAt?.toDate?.();
-  return !!t && Date.now() - t.getTime() < 90_000;
+  const t: unknown = session.browserConnectedAt;
+  return t instanceof Timestamp && Date.now() - t.toMillis() < 90_000;
 }
 
 /**

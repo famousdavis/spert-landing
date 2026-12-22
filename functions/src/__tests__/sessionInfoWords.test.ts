@@ -89,9 +89,10 @@ describe("get_session_info names the open app's read tool", () => {
 
   test.each([
     [null, ""],
-    ["spertahp", " in spertahp"],
-    ["__proto__", " in __proto__"],
-    ["toString", " in toString"],
+    ["cfd", " in cfd"],
+    ["spertahp", ""],
+    ["__proto__", ""],
+    ["toString", ""],
   ])("appId %p gets neutral words and all three read tools",
     async (appId, inApp) => {
       expect(await message(appId, "p1")).toBe(

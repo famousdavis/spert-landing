@@ -6,6 +6,7 @@ import {onCall, HttpsError} from "firebase-functions/v2/https";
 import {initializeApp, getApps} from "firebase-admin/app";
 import {getFirestore} from "firebase-admin/firestore";
 import type {DocumentReference, Firestore} from "firebase-admin/firestore";
+import {checkTeardownLimit} from "./rateLimit";
 
 if (getApps().length === 0) initializeApp();
 
@@ -45,6 +46,12 @@ export const teardownAiSession = onCall(
     const {sessionId} = (request.data ?? {}) as {sessionId?: string};
     if (!sessionId || !/^[0-9a-f-]{36}$/i.test(sessionId)) {
       throw new HttpsError("invalid-argument", "Invalid sessionId");
+    }
+    if (!checkTeardownLimit(sessionId)) {
+      throw new HttpsError(
+        "resource-exhausted",
+        "Too many requests this minute. Wait 60 seconds.",
+      );
     }
     const db = getFirestore();
     const sessionRef = db.collection("anonymous_sessions").doc(sessionId);

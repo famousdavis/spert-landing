@@ -104,7 +104,9 @@ function dependencyModeOff(id: string): string {
  * @return {DocumentData} A session-shaped stub.
  */
 function session(consentRead: boolean): DocumentData {
-  return {consentRead, connected: {browser: true}} as unknown as DocumentData;
+  return {
+    appId: "scheduler", consentRead, connected: {browser: true},
+  } as unknown as DocumentData;
 }
 
 /**
