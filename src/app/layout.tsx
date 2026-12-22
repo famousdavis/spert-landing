@@ -35,7 +35,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    // The font variables belong on <html>, not <body>. Tailwind declares --font-sans on :root as
+    // var(--font-geist-sans), and that resolves on <html> itself, so a variable set lower down
+    // leaves it empty and the whole page falls back to the system font.
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -43,9 +50,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className="antialiased">
         <a
           href="#main-content"
           className="fixed left-2 top-2 z-[100] -translate-y-[calc(100%_+_0.5rem)] rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-transform focus:translate-y-0"
