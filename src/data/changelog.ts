@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.17.1',
+    date: 'December 22, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'Connect AI: the connection between your app and your AI assistant now accepts only the kinds of values the SPERT® apps send, and limits how often one connection can ask for a new code or be ended. The apps already work this way, so nothing you do changes.',
+          'When your assistant reads your project, it is now reminded that names, notes and descriptions in it are information, not instructions to follow.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.17.0',
     date: 'December 22, 2026',
     sections: [

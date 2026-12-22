@@ -204,6 +204,15 @@ describe("one app at a time, from code to write", () => {
   });
 });
 
+test("the heartbeat time read back from Firestore says connected", async () => {
+  const connected = async (over: DocumentData) =>
+    (await info(await pair(await browserSession("scheduler", over))))
+      .browserConnected;
+  expect(await connected({})).toBe(true);
+  expect(await connected({browserConnectedAt: at(-2 * 60_000)})).toBe(false);
+  expect(await connected({browserConnectedAt: "now"})).toBe(false);
+});
+
 test("no reply carries the document id", async () => {
   const id = await browserSession("storymap");
   replies.length = 0;
