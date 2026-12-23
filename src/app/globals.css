@@ -57,16 +57,22 @@ body {
 }
 
 /* One line high, and clipped above and below only, so a word can slide in without being cut at the side.
-   The first height is for browsers without the lh unit. */
+   The first height is for browsers without the lh unit. It needs the separate rule below: written as two
+   declarations in one rule, the build drops the first. */
 .hero-slot {
   position: relative;
   display: inline-block;
   height: 1.34em;
-  height: 1lh;
   line-height: inherit;
   vertical-align: bottom;
   white-space: nowrap;
   clip-path: inset(0 -100vw 0 -0.1em);
+}
+
+@supports (height: 1lh) {
+  .hero-slot {
+    height: 1lh;
+  }
 }
 
 .hero-word {
@@ -97,6 +103,71 @@ body {
   background-color: var(--hero-fill);
 }
 
+/* The drawings (hero/HeroDrawings.tsx). Size and weight are set apart, so the font stays the page's. */
+.hero-label {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--hero-word);
+}
+
+.hero-grow-y {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: hero-grow-y 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero-grow-x {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: hero-grow-x 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero-pop {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hero-pop 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero-fade {
+  animation: hero-fade 0.5s ease-out both;
+}
+
+.hero-draw {
+  stroke-dasharray: 1;
+  animation: hero-draw 0.5s ease-out both;
+}
+
+@keyframes hero-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes hero-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes hero-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hero-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
 @media print {
   .hero-controls,
   .hero-caption {
@@ -110,7 +181,12 @@ body {
 
 /* Keep this block last. */
 @media (prefers-reduced-motion: reduce) {
-  .hero-word {
+  .hero-word,
+  .hero-grow-y,
+  .hero-grow-x,
+  .hero-pop,
+  .hero-fade,
+  .hero-draw {
     animation: none;
   }
 

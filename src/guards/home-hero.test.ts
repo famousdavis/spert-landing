@@ -9,6 +9,7 @@ import postcss from 'postcss';
 import type { Declaration, Node, Rule } from 'postcss';
 import { describe, it, expect } from 'vitest';
 
+import { heroDrawings } from '../components/hero/HeroDrawings';
 import { initialRotation, isPlaying, makeRotationReducer, mayTimerRun } from '../components/hero/rotation';
 import type { RotationEvent, RotationState } from '../components/hero/rotation';
 import { apps } from '../data/apps';
@@ -51,6 +52,12 @@ describe('H1: every app tile has one step, and every step has a tile', () => {
       wrong.map((app) => app.name),
       'app tiles without exactly one step in src/data/hero.ts. A new app needs its word, caption and drawing',
     ).toEqual([]);
+  });
+});
+
+describe('H2: every step has a drawing, and every drawing a step', () => {
+  it('has the same keys as the steps', () => {
+    expect(Object.keys(heroDrawings).sort()).toEqual([...stepUrls].sort());
   });
 });
 
