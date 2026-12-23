@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.19.0',
+    date: 'December 23, 2026',
+    sections: [
+      {
+        heading: 'Home page',
+        items: [
+          'The headline now changes through what each app helps you defend, with a small drawing for each one, and the matching app tile lights up. A Pause button stops it. If your device is set to reduce motion, it starts paused and nothing slides or fades.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.18.0',
     date: 'December 23, 2026',
     sections: [

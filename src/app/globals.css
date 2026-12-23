@@ -36,3 +36,177 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
+
+/* ---------- The home page headline (HomeShowcase.tsx) ----------
+   All of its motion is here and nowhere else, so the one block at the end can switch it off. Three
+   rules keep that true, and src/guards/home-hero.test.ts holds them:
+   - every rule that moves something has a rule with exactly the same selector in that block;
+   - the block comes after all of them;
+   - plain rules only: no layers, no applied utilities, no forced declarations.
+   Every mark's own style is its finished look. A keyframe only says where it starts, so with motion off
+   the word and the drawing are complete, never blank. */
+
+.hero-tones {
+  --hero-word: var(--hero-word-light);
+  --hero-axis: #a1a1aa;
+}
+
+.dark .hero-tones {
+  --hero-word: var(--hero-word-dark);
+  --hero-axis: #71717a;
+}
+
+/* One line high, and clipped above and below only, so a word can slide in without being cut at the side.
+   The first height is for browsers without the lh unit. It needs the separate rule below: written as two
+   declarations in one rule, the build drops the first. */
+.hero-slot {
+  position: relative;
+  display: inline-block;
+  height: 1.34em;
+  line-height: inherit;
+  vertical-align: bottom;
+  white-space: nowrap;
+  clip-path: inset(0 -100vw 0 -0.1em);
+}
+
+@supports (height: 1lh) {
+  .hero-slot {
+    height: 1lh;
+  }
+}
+
+.hero-word {
+  display: inline-block;
+  color: var(--hero-word);
+  animation: hero-word-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes hero-word-in {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+/* The color is at least 3 : 1 on the page in both themes. */
+.hero-dot {
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background-color: #71717a;
+  transition: width 0.25s, background-color 0.25s;
+}
+
+[aria-current="true"] > .hero-dot {
+  width: 1.25rem;
+  background-color: var(--hero-fill);
+}
+
+/* The drawings (hero/HeroDrawings.tsx). Size and weight are set apart, so the font stays the page's. */
+.hero-label {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--hero-word);
+}
+
+.hero-grow-y {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: hero-grow-y 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero-grow-x {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: hero-grow-x 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero-pop {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hero-pop 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero-fade {
+  animation: hero-fade 0.5s ease-out both;
+}
+
+.hero-draw {
+  stroke-dasharray: 1;
+  animation: hero-draw 0.5s ease-out both;
+}
+
+@keyframes hero-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes hero-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes hero-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hero-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* The tile whose word is showing (AppTile.tsx). It must win over the tile's own utilities, so it is
+   outside any layer. The lift is the `translate` property, like the tile's own lift on pointer-over: it
+   replaces that one. Written as a transform, the two would add up. */
+.hero-lit {
+  translate: 0 -0.25rem;
+  border-color: var(--tile-color);
+  box-shadow: 0 0 0 1px var(--tile-color), 0 16px 28px -18px var(--tile-color);
+}
+
+/* Keyboard focus on a tile also lights it, and the browser's own focus line is blue: on a blue tile the two
+   merge, even set apart. So a lit tile draws its own line, in the page's text color, with a gap. */
+.hero-lit:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+@media print {
+  .hero-controls,
+  .hero-caption {
+    display: none;
+  }
+
+  .hero-word {
+    color: inherit;
+  }
+}
+
+/* Keep this block last. */
+@media (prefers-reduced-motion: reduce) {
+  .hero-word,
+  .hero-grow-y,
+  .hero-grow-x,
+  .hero-pop,
+  .hero-fade,
+  .hero-draw {
+    animation: none;
+  }
+
+  .hero-dot {
+    transition: none;
+  }
+}
