@@ -757,18 +757,20 @@ describe("cfd_get_state_changes", () => {
     expect(body.states).toEqual([
       {name: "Backlog", category: "backlog", atStart: 10, atEnd: 10,
         change: 0, peak: 10,
-        peakDates: ["2026-06-08", "2026-06-11", "2026-06-15"]},
+        peakDates: ["2026-06-08", "2026-06-11", "2026-06-15"],
+        peakDateCount: 3},
       {name: "Analysis", category: "active", atStart: 3, atEnd: 2,
         change: -1, peak: 3,
-        peakDates: ["2026-06-08", "2026-06-10", "2026-06-12"]},
+        peakDates: ["2026-06-08", "2026-06-10", "2026-06-12"],
+        peakDateCount: 3},
       {name: "In Dev", category: "active", atStart: 2, atEnd: 3, change: 1,
         peak: 3, peakDates: ["2026-06-09", "2026-06-10", "2026-06-11",
-          "2026-06-12", "2026-06-15"]},
+          "2026-06-12", "2026-06-15"], peakDateCount: 5},
       {name: "Review", category: "active", atStart: 2, atEnd: 2, change: 0,
         peak: 2, peakDates: ["2026-06-08", "2026-06-09", "2026-06-10",
-          "2026-06-11", "2026-06-12", "2026-06-15"]},
+          "2026-06-11", "2026-06-12", "2026-06-15"], peakDateCount: 6},
       {name: "Done", category: "done", atStart: 7, atEnd: 15, change: 8,
-        peak: 15, peakDates: ["2026-06-15"]},
+        peak: 15, peakDates: ["2026-06-15"], peakDateCount: 1},
     ]);
   });
 
@@ -806,11 +808,79 @@ describe("cfd_get_state_changes", () => {
       });
       expect(body.states[4]).toEqual({name: "Done", category: "done",
         atStart: 15, atEnd: 15, change: 0, peak: 15,
-        peakDates: ["2026-06-15"]});
+        peakDates: ["2026-06-15"], peakDateCount: 1});
       expect(body.notes).toEqual([
         "The range has only one row, so there is nothing to compare.",
       ]);
     });
+});
+
+describe("cfd_get_state_changes: how many peak dates it lists", () => {
+  const TOOL = "cfd_get_state_changes";
+
+  // Backlog is 5 on every date but the last, where it is 4. The first date is
+  // before the range, so its 5 must not be listed or counted. The rows are sent
+  // newest first.
+  const tied = (ties: number) => {
+    const dates = Array.from({length: ties + 2}, (_, i) => day(i));
+    return {
+      peaks: dates.slice(1, -1),
+      from: dates[1],
+      project: copy((c) => {
+        c.snapshots = dates.map((date, i) =>
+          ({date, counts: {backlog: i === ties + 1 ? 4 : 5}})).reverse();
+      }),
+    };
+  };
+  const backlog = async (ties: number) => {
+    const {peaks, from, project} = tied(ties);
+    const body = await setUp({project}).call(TOOL, {from});
+    return {peaks, state: body.states[0] as Copy};
+  };
+
+  test("one date: it is listed, and the count is 1", async () => {
+    const {peaks, state} = await backlog(1);
+    expect(state).toMatchObject(
+      {peak: 5, peakDates: peaks, peakDateCount: 1});
+  });
+
+  test("20 ties: all 20 are listed", async () => {
+    const {peaks, state} = await backlog(20);
+    expect(peaks).toHaveLength(20);
+    expect(state).toMatchObject(
+      {peak: 5, peakDates: peaks, peakDateCount: 20});
+  });
+
+  test("21 ties: the first 20 are listed, and the count is 21", async () => {
+    const {peaks, state} = await backlog(21);
+    expect(state.peakDates).toEqual(peaks.slice(0, 20));
+    expect(state.peakDateCount).toBe(21);
+  });
+
+  test("the largest copy, every state flat: the reply stays small",
+    async () => {
+      const project = copy((c) => {
+        c.workflow = Array.from({length: 100}, (_, i) => ({
+          id: `s${i}`, name: `State ${i}`, category: "active", order: i,
+        }));
+        c.snapshots = Array.from({length: 5_000}, (_, i) =>
+          ({date: day(i), counts: {}}));
+      });
+      const text = await setUp({project}).raw(TOOL);
+      const {status, states} = JSON.parse(text) as Copy;
+      expect(status).toBe("ok");
+      expect(states).toHaveLength(100);
+      expect(states[99].peakDateCount).toBe(5_000);
+      expect(text.length).toBeLessThan(50_000);
+    });
+
+  test("its description says that the list can be cut", () => {
+    const text = (setUp().descriptions.get(TOOL) as string)
+      .replace(/\s+/g, " ");
+    expect(text).toContain("peakDates lists at most the first 20 dates");
+    expect(text).toContain("peakDateCount is the total");
+    expect(text).toContain("do not present the list as complete");
+  });
 });
 
 describe("cfd_explain_method", () => {

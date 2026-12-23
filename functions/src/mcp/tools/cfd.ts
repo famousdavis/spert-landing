@@ -31,9 +31,9 @@ const DATA_NOTE =
 // same format; __tests__/fixtures/cfdSnapshot.json is the example both test
 // against.
 //
-// The two caps are far above any real project. They bound a reply's size: a
-// state or a row takes a few bytes in the copy, but a reply can hold a number
-// or a date for every pair of them.
+// These two caps are far above any real project. With PAGE_ROWS and
+// MAX_PEAK_DATES they bound a reply's size and the work behind it: a state or a
+// row takes a few bytes in the copy, but a tool goes through every pair of them.
 const MAX_STATES = 100;
 const MAX_ROWS = 5_000;
 
@@ -478,6 +478,10 @@ const METHOD_TOPICS = {
 
 const PAGE_ROWS = 200;
 
+// A state that stays level for a long time has its peak on every one of those
+// dates.
+const MAX_PEAK_DATES = 20;
+
 const READ_ONLY = `${DATA_NOTE}
 
 THIS CONNECTION IS READ-ONLY. No tool changes anything in SPERT CFD; if the
@@ -581,10 +585,12 @@ project this session is connected to. Use it to find where work piled up. from
 and to are optional dates (YYYY-MM-DD), and both are included. The comparison is
 between the first and last dates in the range that have a row, returned as
 firstDate and lastDate. For each state: the counts on those two dates, the
-change between them, its highest count (peak) and every date that had it. The
-change says nothing about the days between. daysWithoutRow is the number of
-calendar days between the two dates that have no row. Read notes before you
-answer.
+change between them, its highest count (peak), and the dates that had it.
+peakDates lists at most the first ${MAX_PEAK_DATES} dates, and peakDateCount is the total. If the
+total is higher than the number listed, say so, and do not present the list as
+complete. The change says nothing about the days between. daysWithoutRow is the
+number of calendar days between the two dates that have no row. Read notes
+before you answer.
 
 ${READ_ONLY}
 
@@ -615,10 +621,12 @@ ${AGE}`,
           const atStart = countIn(first, id);
           const atEnd = countIn(last, id);
           const peak = rows.reduce((n, r) => Math.max(n, countIn(r, id)), 0);
+          const peakDates = rows.filter((r) => countIn(r, id) === peak)
+            .map((r) => r.date);
           return {
             name, category, atStart, atEnd, change: atEnd - atStart, peak,
-            peakDates: rows.filter((r) => countIn(r, id) === peak)
-              .map((r) => r.date),
+            peakDates: peakDates.slice(0, MAX_PEAK_DATES),
+            peakDateCount: peakDates.length,
           };
         }),
         notes,
