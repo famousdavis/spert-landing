@@ -2,6 +2,11 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+import postcss from 'postcss';
+import type { Declaration, Node, Rule } from 'postcss';
 import { describe, it, expect } from 'vitest';
 
 import { initialRotation, isPlaying, makeRotationReducer, mayTimerRun } from '../components/hero/rotation';
@@ -17,6 +22,13 @@ import { heroSentence, heroSteps } from '../data/hero';
  *
  * ⚠️ Tailwind scans every word in every file under src/, comments and names included. Keep class-like
  * words out of this file; where one must be searched for, build it from two fragments.
+ *
+ * `postcss` is not a dependency of this repo of its own: it arrives with the pinned `@tailwindcss/postcss`,
+ * with `next` and with `vitest`, and `overrides` in package.json pins its version. If that ever stops, the
+ * import fails loudly.
+ *
+ * What can still fool H6: a stronger rule elsewhere that wins over the switch-off block, motion written as
+ * SVG elements in a file it does not read, and motion started from a script it does not read.
  */
 
 const appTiles = apps.filter((app) => (app.category ?? 'app') === 'app');
@@ -143,5 +155,108 @@ describe('H5: the rotation', () => {
     expect(after([press(true)]).choice).toBe('play');
     expect(after([press(true), press(true)]).choice).toBe('pause');
     expect(after([press(true)]).waitToken).toBeGreaterThan(initialRotation.waitToken);
+  });
+});
+
+const ROOT = process.cwd();
+const read = (...path: string[]) => readFileSync(join(ROOT, 'src', ...path), 'utf8');
+
+/** Built from fragments: the whole word is a class name to Tailwind. */
+const SHIFT = 'transi' + 'tion';
+const MOTION = new RegExp(`^(-webkit-)?(animation|${SHIFT})`);
+const REDUCED = '(prefers-reduced-motion: reduce)';
+
+const within = (node: Node, test: (n: Node) => boolean): boolean => {
+  for (let n: Node | undefined = node; n; n = n.parent as Node | undefined) if (test(n)) return true;
+  return false;
+};
+const isAtRule = (n: Node, name: RegExp) => n.type === 'atrule' && name.test((n as postcss.AtRule).name);
+const tidy = (selector: string) => selector.replace(/\s+/g, ' ').trim();
+
+/** Every way a style sheet's motion could outlive the reduced-motion block, and how many moving selectors it has. */
+function motionProblems(css: string): { problems: string[]; moving: number } {
+  const root = postcss.parse(css);
+  const problems: string[] = [];
+  const blocks = root.nodes.filter((n) => isAtRule(n, /^media$/) && tidy((n as postcss.AtRule).params) === REDUCED);
+  const [block] = blocks;
+  if (blocks.length !== 1 || !block) return { problems: [`${blocks.length} top-level reduced-motion blocks, expected 1`], moving: 0 };
+
+  root.walkAtRules((rule) => {
+    if (/^(layer|apply)$/.test(rule.name)) problems.push(`@${rule.name} ${rule.params}`);
+    if (rule.name === 'import' && /\blayer\b/.test(rule.params)) problems.push(`@import into a layer: ${rule.params}`);
+    if (rule !== block && /reduced-motion/.test(rule.params)) problems.push(`a second reduced-motion rule: ${rule.params}`);
+  });
+
+  const moving: { selector: string; family: string }[] = [];
+  const off = new Set<string>();
+  root.walkDecls((decl: Declaration) => {
+    if (decl.important) problems.push(`forced declaration: ${decl.toString()}`);
+    if (!MOTION.test(decl.prop) || decl.prop === 'animation-delay') return;
+    if (within(decl, (n) => isAtRule(n, /keyframes$/))) return;
+    if (decl.prop.startsWith('-webkit-')) problems.push(`prefixed: ${decl.prop}`);
+    const rule = decl.parent as Rule;
+    if (rule.type !== 'rule' || rule.parent?.type === 'rule' || within(decl, (n) => isAtRule(n, /^utility$/))) {
+      problems.push(`${decl.prop} outside a plain rule`);
+      return;
+    }
+    const family = decl.prop.startsWith('animation') ? 'animation' : SHIFT;
+    const keys = rule.selectors.map((selector) => ({ selector: tidy(selector), family }));
+    if (rule.parent === block) {
+      if (decl.prop !== family || decl.value !== 'none') problems.push(`${rule.selector} still moves in the block`);
+      else keys.forEach((k) => off.add(`${k.selector} | ${k.family}`));
+      return;
+    }
+    moving.push(...keys);
+    let top: Node = rule;
+    while (top.parent && top.parent.type !== 'root') top = top.parent as Node;
+    if (root.index(top as postcss.ChildNode) > root.index(block)) problems.push(`${rule.selector} comes after the block`);
+  });
+  for (const m of moving) {
+    if (!off.has(`${m.selector} | ${m.family}`)) problems.push(`${m.selector}: ${m.family} is not switched off by the same selector`);
+  }
+  return { problems, moving: moving.length };
+}
+
+describe('H6: nothing in the headline moves under reduced motion', () => {
+  it('(a) (b) (c) (f) globals.css switches off every rule that moves, in one block at the end', () => {
+    const { problems, moving } = motionProblems(read('app', 'globals.css'));
+    expect(moving).toBeGreaterThan(0);
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+
+  const base = '.a .b { animation: x 1s; }';
+  const block = `@media ${REDUCED} { .a .b { animation: none; } }`;
+
+  it('accepts a sheet that is right (self-check)', () => {
+    expect(motionProblems(base + block)).toEqual({ problems: [], moving: 1 });
+  });
+
+  it.each([
+    ['a weaker selector in the block', `${base}@media ${REDUCED} { .b { animation: none; } }`],
+    ['one selector of a list left out', `.a .b, .c { animation: x 1s; }${block}`],
+    ['the block before a moving rule', `${block}${base}`],
+    ['no block', base],
+    ['longhand properties', `${base}.c { animation-name: x; animation-duration: 1s; }${block}`],
+    ['a comment in place of the off rule', `${base}@media ${REDUCED} { /* .a .b { animation: none; } */ .c { color: red; } }`],
+    ['a forced declaration', `.a .b { animation: x 1s !important; }${block}`],
+    ['the block in a layer', `${base}@layer z { ${block} }`],
+    ['a layered import', `@import "x" layer(y);${base}${block}`],
+    ['an applied utility', `${base}.c { @apply y; }${block}`],
+    ['a prefixed animation', `${base}.c { -webkit-animation: x 1s; }${block}`],
+    [`a prefixed ${SHIFT}`, `${base}.c { -webkit-${SHIFT}: all 1s; }${block}`],
+    ['a declaration in a custom utility', `${base}@utility c { animation: x 1s; }${block}`],
+    ['a nested rule', `${base}.c { & .d { animation: x 1s; } }${block}`],
+  ])('catches %s (self-check)', (_, css) => {
+    expect(motionProblems(css).problems).not.toEqual([]);
+  });
+
+  it('(e) the components carry no motion of their own but a delay', () => {
+    const files = [['components', 'HomeShowcase.tsx'], ...readdirSync(join(ROOT, 'src', 'components', 'hero')).map((f) => ['components', 'hero', f])];
+    expect(files.length).toBeGreaterThan(1);
+    const utility = new RegExp(`(?<![\\w-])(${SHIFT}(?![\\w])|animate-|duration-)`);
+    const inline = new RegExp(`\\b(animation(?!Delay\\b)|${SHIFT})\\w*['"]?\\s*:`);
+    const scripted = /<animate|\.animate\(/;
+    const found = files.flatMap((path) => [utility, inline, scripted].filter((p) => p.test(read(...path))).map((p) => `${path.join('/')}: ${p}`));
+    expect(found).toEqual([]);
   });
 });

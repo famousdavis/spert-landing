@@ -36,3 +36,85 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
+
+/* ---------- The home page headline (HomeShowcase.tsx) ----------
+   All of its motion is here and nowhere else, so the one block at the end can switch it off. Three
+   rules keep that true, and src/guards/home-hero.test.ts holds them:
+   - every rule that moves something has a rule with exactly the same selector in that block;
+   - the block comes after all of them;
+   - plain rules only: no layers, no applied utilities, no forced declarations.
+   Every mark's own style is its finished look. A keyframe only says where it starts, so with motion off
+   the word and the drawing are complete, never blank. */
+
+.hero-tones {
+  --hero-word: var(--hero-word-light);
+  --hero-axis: #a1a1aa;
+}
+
+.dark .hero-tones {
+  --hero-word: var(--hero-word-dark);
+  --hero-axis: #71717a;
+}
+
+/* One line high, and clipped above and below only, so a word can slide in without being cut at the side.
+   The first height is for browsers without the lh unit. */
+.hero-slot {
+  position: relative;
+  display: inline-block;
+  height: 1.34em;
+  height: 1lh;
+  line-height: inherit;
+  vertical-align: bottom;
+  white-space: nowrap;
+  clip-path: inset(0 -100vw 0 -0.1em);
+}
+
+.hero-word {
+  display: inline-block;
+  color: var(--hero-word);
+  animation: hero-word-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes hero-word-in {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+/* The color is at least 3 : 1 on the page in both themes. */
+.hero-dot {
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background-color: #71717a;
+  transition: width 0.25s, background-color 0.25s;
+}
+
+[aria-current="true"] > .hero-dot {
+  width: 1.25rem;
+  background-color: var(--hero-fill);
+}
+
+@media print {
+  .hero-controls,
+  .hero-caption {
+    display: none;
+  }
+
+  .hero-word {
+    color: inherit;
+  }
+}
+
+/* Keep this block last. */
+@media (prefers-reduced-motion: reduce) {
+  .hero-word {
+    animation: none;
+  }
+
+  .hero-dot {
+    transition: none;
+  }
+}
