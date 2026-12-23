@@ -3,7 +3,8 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * The home page headline's steps, in the order they show. Each step belongs to one app tile, joined by
+ * The home page headline's steps, in the order they show: the same order as the app tiles in apps.tsx, so
+ * the lit tile moves along the rows. Each step belongs to one app tile, joined by
  * `appUrl` = the tile's `url` in apps.tsx. Every app tile has exactly one step, and every step has a
  * tile: src/guards/home-hero.test.ts fails otherwise. The words and captions are the owner's to approve.
  *
@@ -18,14 +19,14 @@ export interface HeroStep {
 
 export const heroSteps: readonly HeroStep[] = [
   {
-    appUrl: 'https://forecaster.spertsuite.com/',
-    word: 'forecasts',
-    caption: 'SPERT® Forecaster · simulated finish dates',
-  },
-  {
     appUrl: 'https://storymap.spertsuite.com/',
     word: 'release plans',
     caption: 'SPERT® Story Map · stories sliced into releases',
+  },
+  {
+    appUrl: 'https://forecaster.spertsuite.com/',
+    word: 'forecasts',
+    caption: 'SPERT® Forecaster · simulated finish dates',
   },
   {
     appUrl: 'https://ganttapp.spertsuite.com/',

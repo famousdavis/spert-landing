@@ -53,6 +53,10 @@ describe('H1: every app tile has one step, and every step has a tile', () => {
       'app tiles without exactly one step in src/data/hero.ts. A new app needs its word, caption and drawing',
     ).toEqual([]);
   });
+
+  it('runs in the order of the tiles, so the lit tile moves along the rows and never jumps back', () => {
+    expect(stepUrls).toEqual(appTiles.map((app) => app.url));
+  });
 });
 
 describe('H2: every step has a drawing, and every drawing a step', () => {
@@ -138,10 +142,10 @@ describe('H3: the words and the dots can be read on the page itself', () => {
 });
 
 describe('H4: the first word', () => {
-  it('is Forecaster, with the word the page had before it moved', () => {
-    const forecaster = appTiles.find((app) => app.name === 'SPERT® Forecaster');
-    expect(heroSteps[0]?.appUrl).toBe(forecaster?.url);
-    expect(heroSteps[0]?.word).toBe('forecasts');
+  it('is Story Map, the first tile, with its approved word', () => {
+    expect(appTiles[0]?.name).toBe('SPERT® Story Map');
+    expect(heroSteps[0]?.appUrl).toBe(appTiles[0]?.url);
+    expect(heroSteps[0]?.word).toBe('release plans');
   });
 
   it('is in the screen readers’ sentence, with every other word', () => {

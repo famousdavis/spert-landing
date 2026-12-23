@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.19.1',
+    date: 'December 23, 2026',
+    sections: [
+      {
+        heading: 'Home page',
+        items: [
+          'The headline now follows the order of the app tiles, starting with SPERT® Story Map, so the lit tile moves along each row instead of jumping back.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.19.0',
     date: 'December 23, 2026',
     sections: [
