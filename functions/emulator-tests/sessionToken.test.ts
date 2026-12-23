@@ -250,6 +250,27 @@ describe("one app at a time, from code to write", () => {
     // A write tool refuses the session, whichever app it belongs to.
     expect((await theme(t)).status).toBe("wrong_app");
   });
+
+  test("CFD: counts stored as bytes are not a map of counts", async () => {
+    const id = await browserSession("cfd");
+    const t = await pair(id);
+    const copy = sessions.doc(id).collection("snapshot").doc("current");
+    const store = (counts: unknown) => copy.update({
+      "project.snapshots": [{date: "2026-06-18", counts}],
+    });
+    const statuses = async () => [
+      (await call("cfd_get_flow_summary", {sessionId: t})).status,
+      (await call("cfd_get_counts", {sessionId: t})).status,
+      (await call("cfd_get_state_changes", {sessionId: t})).status,
+    ];
+    await store(Buffer.from([1, 2, 3]));
+    const stored = (await copy.get()).get("project.snapshots")[0].counts;
+    expect(Buffer.isBuffer(stored)).toBe(true);
+    expect(await statuses()).toEqual(Array(3).fill("copy_unreadable"));
+    // Control: a stored map is read.
+    await store({backlog: 1});
+    expect(await statuses()).toEqual(["ok", "ok", "ok"]);
+  });
 });
 
 test("the heartbeat time read back from Firestore says connected", async () => {
