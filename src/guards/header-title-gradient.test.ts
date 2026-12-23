@@ -422,7 +422,7 @@ describe("the header's SPERT® Suite: a gradient in the suite's navy, readable i
     // The body is the title's ground only while nothing in between paints one: not the body's own
     // classes, not any page's wrapper around the header, and not the header itself down to the <h1>.
     // A fade would sink a ramp that clears its bar by hundredths.
-    const body = req(/<body\s+className=\{`([^`]*)`\}/.exec(read(LAYOUT))?.[1], 'the <body> className');
+    const body = req(/<body\s+className="([^"]*)"/.exec(read(LAYOUT))?.[1], 'the <body> className');
     expect(classesOf(body).filter(paintsOrFades)).toEqual([]);
 
     const sites = callSites();

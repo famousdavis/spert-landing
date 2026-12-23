@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.17.3',
+    date: 'December 22, 2026',
+    sections: [
+      {
+        heading: 'Fixed',
+        items: [
+          'The site’s text now appears in Geist, the typeface it was designed for. Until now, every page showed your computer’s standard font instead. Letters look slightly different, and some lines wrap in new places. The words are the same.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.17.2',
     date: 'December 22, 2026',
     sections: [
