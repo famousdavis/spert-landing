@@ -49,11 +49,13 @@ body {
 .hero-tones {
   --hero-word: var(--hero-word-light);
   --hero-axis: #a1a1aa;
+  --hero-lighter: 1;
 }
 
 .dark .hero-tones {
   --hero-word: var(--hero-word-dark);
   --hero-axis: #71717a;
+  --hero-lighter: 2;
 }
 
 /* One line high, and clipped above and below only, so a word can slide in without being cut at the side.
@@ -175,6 +177,11 @@ body {
   translate: 0 -0.25rem;
   border-color: var(--tile-color);
   box-shadow: 0 0 0 1px var(--tile-color), 0 16px 28px -18px var(--tile-color);
+}
+
+/* On the dark page the same glow is lost, so it is closer to the tile and spreads further. */
+.dark .hero-lit {
+  box-shadow: 0 0 0 1px var(--tile-color), 0 14px 32px -6px var(--tile-color);
 }
 
 /* Keyboard focus on a tile also lights it, and the browser's own focus line is blue: on a blue tile the two

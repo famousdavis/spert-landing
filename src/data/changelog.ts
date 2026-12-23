@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.19.2',
+    date: 'December 23, 2026',
+    sections: [
+      {
+        heading: 'Home page',
+        items: [
+          'In dark mode, the lighter parts of the headline’s drawings and the glow under the lit app tile are now easy to see. Light mode looks the same as before.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.19.1',
     date: 'December 23, 2026',
     sections: [

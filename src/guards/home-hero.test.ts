@@ -399,3 +399,33 @@ describe('H7: the lit tile can win over the tile’s own classes', () => {
     expect(Object.fromEntries(decls)).toEqual({ [LINE]: '2px solid var(--foreground)', [`${LINE}-offset`]: '3px' });
   });
 });
+
+describe('H8: the lighter marks and the glow can be seen on the dark page', () => {
+  // A mark at a third of its strength reads well on white and vanishes on near-black. The owner chose these looks.
+  const value = (selector: string, prop: string) =>
+    postcss
+      .parse(read('app', 'globals.css'))
+      .nodes.filter((n): n is Rule => n.type === 'rule' && n.selector === selector)
+      .flatMap((r) => r.nodes.filter((n): n is Declaration => n.type === 'decl' && n.prop === prop))
+      .at(-1)?.value;
+
+  it('leaves the light page as drawn, and at least doubles the strength on the dark one', () => {
+    expect(value('.hero-tones', '--hero-lighter')).toBe('1');
+    expect(Number(value('.dark .hero-tones', '--hero-lighter'))).toBeGreaterThanOrEqual(2);
+  });
+
+  it('puts every lighter mark in an app’s color through that setting', () => {
+    const drawings = read('components', 'hero', 'HeroDrawings.tsx');
+    expect(drawings.match(/lighter\(/g)?.length).toBe(5);
+    expect(drawings.match(/(fill|stroke)Opacity[=:]\s*[{"]*[^,\n]*\b0\.[1-7]\d*/g)?.filter((m) => !m.includes('lighter(')) ?? []).toEqual([
+      'strokeOpacity="0.6',
+      'strokeOpacity="0.3',
+    ]);
+  });
+
+  it('gives the lit tile a glow of its own there', () => {
+    const [light, dark] = [value('.hero-lit', 'box-shadow'), value('.dark .hero-lit', 'box-shadow')];
+    expect(dark).toContain('var(--tile-color)');
+    expect(dark).not.toBe(light);
+  });
+});
