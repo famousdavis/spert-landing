@@ -177,6 +177,13 @@ body {
   box-shadow: 0 0 0 1px var(--tile-color), 0 16px 28px -18px var(--tile-color);
 }
 
+/* Keyboard focus on a tile also lights it, and the browser's own focus line is blue: on a blue tile the two
+   merge, even set apart. So a lit tile draws its own line, in the page's text color, with a gap. */
+.hero-lit:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+
 @media print {
   .hero-controls,
   .hero-caption {

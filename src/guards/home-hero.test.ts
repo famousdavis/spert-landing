@@ -385,4 +385,13 @@ describe('H7: the lit tile can win over the tile’s own classes', () => {
     });
     expect(lifts).toEqual([]);
   });
+
+  it('(d) gives keyboard focus a line of its own, with a gap', () => {
+    // Focus on a tile always lights it, and the browser's own focus line is blue. Without this rule a blue
+    // tile looks the same focused or not. The property's name is built from fragments: it is a class name too.
+    const LINE = 'out' + 'line';
+    const rules = postcss.parse(read('app', 'globals.css')).nodes.filter((n): n is Rule => n.type === 'rule' && n.selector === `.${lit}:focus-visible`);
+    const decls = rules.flatMap((r) => r.nodes.filter((n): n is Declaration => n.type === 'decl').map((d) => [d.prop, d.value]));
+    expect(Object.fromEntries(decls)).toEqual({ [LINE]: '2px solid var(--foreground)', [`${LINE}-offset`]: '3px' });
+  });
 });
