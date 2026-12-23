@@ -19,9 +19,9 @@ The hub of the SPERT® Suite of free, browser-based project management tools: it
 spert-landing-page/
 ├── src/
 │   ├── app/
-│   │   ├── globals.css        # Tailwind + dark mode CSS variables
+│   │   ├── globals.css        # Tailwind, dark mode CSS variables, and all of the home page headline's motion
 │   │   ├── layout.tsx         # Root layout (fonts, anti-flash script, metadata)
-│   │   ├── page.tsx           # Homepage (app grid + support section)
+│   │   ├── page.tsx           # Homepage (HomeShowcase + support section)
 │   │   ├── robots.ts          # /robots.txt (allows all; names the sitemap)
 │   │   ├── sitemap.ts         # /sitemap.xml (site pages + listed Help Center pages)
 │   │   ├── help/
@@ -46,6 +46,10 @@ spert-landing-page/
 │   │   ├── formatName.tsx     # Renders ® / ™ small in product names
 │   │   ├── Header.tsx         # Shared header (gradient title, theme toggle)
 │   │   ├── HelpSections.tsx   # Help Center parts (PDF links, privacy, "Still stuck?")
+│   │   ├── hero/
+│   │   │   ├── HeroDrawings.tsx # The headline's drawings, one per app
+│   │   │   └── rotation.ts    # The headline's rotation, as pure functions
+│   │   ├── HomeShowcase.tsx   # Homepage headline, its controls and the app tile grid
 │   │   ├── textStyles.ts      # Shared body text and link classes
 │   │   └── ThemeToggle.tsx    # Light/Dark/System segmented toggle
 │   ├── config.ts              # App-wide constants (APP_VERSION)
@@ -53,9 +57,12 @@ spert-landing-page/
 │   │   ├── apps.tsx          # App definitions array (add new apps here)
 │   │   ├── approvalKit.ts    # Approval Kit documents
 │   │   ├── changelog.ts      # Version history entries
-│   │   └── help.ts           # Help Center guide list (one entry per app)
+│   │   ├── help.ts           # Help Center guide list (one entry per app)
+│   │   └── hero.ts           # Homepage headline steps: word and caption per app
 │   ├── guards/               # Vitest guards that hold data and config to their contracts
 │   └── hooks/
+│       ├── usePageHidden.ts  # Whether the page is out of view
+│       ├── useReducedMotion.ts # Whether the device asks for reduced motion
 │       └── useTheme.ts       # Three-state theme hook with SSR safety
 ├── scripts/
 │   └── check-help-guides.mjs # The Help Center's daily link and guide-list checks
@@ -85,7 +92,14 @@ Retired addresses redirect permanently (`redirects()` in `next.config.ts`): `/bu
 Two daily checks in `.github/workflows/help-guides.yml` keep the list true, as separate jobs because their failures mean different things: one fetches every guide link, and one compares the list with each app repository's `public/` folder over the GitHub API.
 
 ### Data-Driven Tiles
-App tiles are driven by a simple array in `src/data/apps.tsx`. Each tile has an optional `category` field (`'app'` or `'support'`). The homepage filters by category to render the main app grid and a separate Support section. Adding a new app or support tile means adding one object to the array — no component changes needed. A tile may also set `labelColor` and `labelColorDark`, used for its link label only when its brand color is under 4.5:1 against the light or dark tile background; `src/guards/tile-contrast.test.ts` holds every tile to WCAG AA in both themes.
+App tiles are driven by a simple array in `src/data/apps.tsx`. Each tile has an optional `category` field (`'app'` or `'support'`). The homepage filters by category to render the main app grid and a separate Support section. Adding a support tile means adding one object to the array. Adding an app tile also needs the app's step in the homepage headline (see below). A tile may also set `labelColor` and `labelColorDark`, used for its link label only when its brand color is under 4.5:1 against the light or dark tile background; `src/guards/tile-contrast.test.ts` holds every tile to WCAG AA in both themes.
+
+### Homepage Headline
+One word of the headline changes every few seconds, through one step per app tile. Each step has a word, a caption and a drawing, and lights up its app's tile. Pointing at an app tile, or tabbing to it, calls up its word and holds it. `HomeShowcase.tsx` renders the headline and the app tiles together because they share that state.
+
+A new app tile needs a step in `src/data/hero.ts` and a drawing in `src/components/hero/HeroDrawings.tsx`. `src/guards/home-hero.test.ts` fails until every app tile has both.
+
+All of the motion is in `globals.css`, where one block at the end switches it off when the device asks for reduced motion. The rotation then starts paused, and Play changes the words without movement. Nothing is stored and nothing is tracked.
 
 ### Theme System
 Three-state (Light/Dark/System) toggle matching the pattern used across all SPERT ecosystem apps:
