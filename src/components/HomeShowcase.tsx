@@ -141,7 +141,19 @@ export function HomeShowcase() {
 
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {appTiles.map((app) => (
-          <AppTile key={app.url} app={app} />
+          <AppTile
+            key={app.url}
+            app={app}
+            active={app.url === step.appUrl}
+            onPointerEnter={() => dispatch({ type: 'pointerEnter', appUrl: app.url })}
+            onPointerLeave={() => dispatch({ type: 'pointerLeave' })}
+            onFocus={(event) => {
+              // Keyboard focus only. A tile opens a new tab, and a mouse click leaves focus on it: a hold
+              // taken from that focus would never end.
+              if (event.currentTarget.matches(':focus-visible')) dispatch({ type: 'focusEnter', appUrl: app.url });
+            }}
+            onBlur={() => dispatch({ type: 'focusLeave' })}
+          />
         ))}
       </div>
     </>

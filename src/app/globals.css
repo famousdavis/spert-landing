@@ -168,6 +168,15 @@ body {
   }
 }
 
+/* The tile whose word is showing (AppTile.tsx). It must win over the tile's own utilities, so it is
+   outside any layer. The lift is the `translate` property, like the tile's own lift on pointer-over: it
+   replaces that one. Written as a transform, the two would add up. */
+.hero-lit {
+  translate: 0 -0.25rem;
+  border-color: var(--tile-color);
+  box-shadow: 0 0 0 1px var(--tile-color), 0 16px 28px -18px var(--tile-color);
+}
+
 @media print {
   .hero-controls,
   .hero-caption {

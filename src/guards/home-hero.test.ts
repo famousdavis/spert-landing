@@ -257,6 +257,18 @@ describe('H6: nothing in the headline moves under reduced motion', () => {
     expect(motionProblems(css).problems).not.toEqual([]);
   });
 
+  it('(d) every class string in AppTile.tsx that moves carries its own off switch, and none is forced', () => {
+    const off = 'motion-reduce:' + SHIFT + '-none';
+    const strings = Array.from(read('components', 'AppTile.tsx').matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g), (m) =>
+      (m[1] ?? m[2] ?? m[3] ?? '').split(/\s+/),
+    );
+    const moving = strings.filter((s) => s.some((c) => c !== off && new RegExp(`(^|:|\\[|!)(${SHIFT}|animat)`).test(c)));
+    expect(moving.length).toBeGreaterThan(0);
+    expect(moving.filter((s) => !s.includes(off)).map((s) => s.join(' '))).toEqual([]);
+    const forced = strings.flat().filter((c) => /(^|:)![\w[-]|[\w\])]!$/.test(c));
+    expect(forced, `forced classes: ${forced.join(' ')}`).toEqual([]);
+  });
+
   it('(e) the components carry no motion of their own but a delay', () => {
     const files = [['components', 'HomeShowcase.tsx'], ...readdirSync(join(ROOT, 'src', 'components', 'hero')).map((f) => ['components', 'hero', f])];
     expect(files.length).toBeGreaterThan(1);
@@ -265,5 +277,28 @@ describe('H6: nothing in the headline moves under reduced motion', () => {
     const scripted = /<animate|\.animate\(/;
     const found = files.flatMap((path) => [utility, inline, scripted].filter((p) => p.test(read(...path))).map((p) => `${path.join('/')}: ${p}`));
     expect(found).toEqual([]);
+  });
+});
+
+describe('H7: the lit tile can win over the tile’s own classes', () => {
+  const lit = /const LIT_CLASS = "([^"]*)";/.exec(read('components', 'AppTile.tsx'))?.[1];
+
+  it('(a) is one class name', () => {
+    expect(lit).toMatch(/^[\w-]+$/);
+  });
+
+  it('(b) has a rule of its own in globals.css that sets its edge color, its glow and its lift', () => {
+    const rules = postcss.parse(read('app', 'globals.css')).nodes.filter((n): n is Rule => n.type === 'rule' && n.selector === `.${lit}`);
+    const props = rules.flatMap((r) => r.nodes.filter((n): n is Declaration => n.type === 'decl').map((d) => d.prop));
+    expect(props).toEqual(expect.arrayContaining(['border-color', 'box-shadow', 'translate']));
+  });
+
+  it('(c) no rule lifts by a transform, which would add to the tile’s own lift', () => {
+    // Keyframes are left out: the word's entrance is one, and it does move by a transform.
+    const lifts: string[] = [];
+    postcss.parse(read('app', 'globals.css')).walkDecls('transform', (d) => {
+      if (/translate/i.test(d.value) && !within(d, (n) => isAtRule(n, /keyframes$/))) lifts.push(String(d.parent));
+    });
+    expect(lifts).toEqual([]);
   });
 });
