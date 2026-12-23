@@ -7,13 +7,16 @@
 // session's document id, and neither works in the other's place.
 
 import {randomUUID} from "crypto";
+import {readFileSync} from "fs";
+import {join} from "path";
 import {getApps, initializeApp} from "firebase-admin/app";
-import {getFirestore, Timestamp} from "firebase-admin/firestore";
+import {FieldValue, getFirestore, Timestamp} from "firebase-admin/firestore";
 import type {DocumentData} from "firebase-admin/firestore";
 import type {ZodTypeAny} from "zod";
 import {generatePairingCode} from "../src/mcp/pairing";
 import {writeOpBatch} from "../src/mcp/session";
 import {deleteSessionTree} from "../src/mcp/teardown";
+import {registerCfdTools} from "../src/mcp/tools/cfd";
 import {registerForecasterTools} from "../src/mcp/tools/forecaster";
 import {registerSchedulerTools} from "../src/mcp/tools/scheduler";
 import {registerSharedSessionTools} from "../src/mcp/tools/shared";
@@ -40,6 +43,7 @@ registerSharedSessionTools(server, db);
 registerStorymapTools(server, db);
 registerSchedulerTools(server, db);
 registerForecasterTools(server, db);
+registerCfdTools(server, db);
 const sessionTools =
   [...tools].filter(([, t]) => "sessionId" in t.shape).map(([name]) => name);
 
@@ -73,6 +77,9 @@ async function call(name: string, args: Body): Promise<Body> {
   return JSON.parse(reply.content[0].text);
 }
 
+const CFD_PROJECT = JSON.parse(readFileSync(
+  join(__dirname, "../src/__tests__/fixtures/cfdSnapshot.json"), "utf8"));
+
 /** What a browser writes: a session, and its Read Mode snapshot. */
 async function browserSession(
   appId: string, over: DocumentData = {}, id: string = randomUUID(),
@@ -80,8 +87,18 @@ async function browserSession(
   await sessions.doc(id).set({
     appId, createdAt: at(-HOUR), lastActiveAt: at(0), expiresAt: at(24 * HOUR),
     browserConnectedAt: at(0), openProductId: "p", consentWrite: true,
-    consentRead: true, lastSeq: 0, appVersion: "0", ...over,
+    consentRead: true, lastSeq: 0, appVersion: "0",
+    ...(appId === "cfd" ?
+      {openProductId: CFD_PROJECT.paired.id, consentWrite: false} : {}),
+    ...over,
   });
+  if (appId === "cfd") {
+    await sessions.doc(id).collection("snapshot").doc("current").set({
+      project: CFD_PROJECT, updatedAt: FieldValue.serverTimestamp(),
+      expiresAt: at(7 * 24 * HOUR),
+    });
+    return id;
+  }
   await sessions.doc(id).collection("snapshot").doc("current").set({
     product: {name: "P"},
     project: {scenarios: [
@@ -134,11 +151,11 @@ const minimalArgs = (shape: Shape): Body => Object.fromEntries(
     .map(([k, t]) => [k, minimal(k, t)]).filter(([, v]) => v !== undefined));
 
 const appOf = (tool: string) =>
-  /^(storymap|scheduler|forecaster)_/.exec(tool)?.[1] ?? "storymap";
+  /^(storymap|scheduler|forecaster|cfd)_/.exec(tool)?.[1] ?? "storymap";
 
 describe("every tool that takes a sessionId", () => {
-  test("53 of 56 do, each as a UUID string", () => {
-    expect([tools.size, sessionTools.length]).toEqual([56, 53]);
+  test("56 of 60 do, each as a UUID string", () => {
+    expect([tools.size, sessionTools.length]).toEqual([60, 56]);
     for (const name of sessionTools) {
       const s = (tools.get(name) as {shape: Shape}).shape.sessionId;
       expect([name, s._def.typeName, s.safeParse(randomUUID()).success,
@@ -149,7 +166,7 @@ describe("every tool that takes a sessionId", () => {
   test("works with the token and is refused with the document id", async () => {
     const ids: Record<string, string> = {};
     const tokens: Record<string, string> = {};
-    for (const app of ["storymap", "scheduler", "forecaster"]) {
+    for (const app of ["storymap", "scheduler", "forecaster", "cfd"]) {
       ids[app] = await browserSession(app);
       tokens[app] = await pair(ids[app]);
     }
@@ -161,7 +178,8 @@ describe("every tool that takes a sessionId", () => {
       const good = await call(name, {...args, sessionId: tokens[app]});
       if (["session_not_found", "session_replaced", "no_snapshot", "internal"]
         .includes(good.error as string) ||
-        ["no_snapshot", "wrong_app"].includes(good.status as string)) {
+        ["no_snapshot", "wrong_app"].includes(good.status as string) ||
+        (app === "cfd" && good.status !== "ok")) {
         bad.push([name, "token", good]);
       }
       const raw = await call(name, {...args, sessionId: ids[app]});
@@ -202,6 +220,35 @@ describe("one app at a time, from code to write", () => {
     const t = await pair(await browserSession("forecaster"));
     expect((await call("forecaster_get_project", {sessionId: t})).status)
       .toBe("ok");
+  });
+
+  test("CFD: each tool reads the copy, and nothing is written", async () => {
+    const id = await browserSession("cfd");
+    const t = await pair(id);
+    const about = {
+      status: "ok", copyAgeMinutes: 0, browserConnected: true,
+      revision: CFD_PROJECT.revision,
+    };
+    expect(await call("cfd_get_flow_summary", {sessionId: t})).toMatchObject({
+      ...about,
+      project: {name: "Sample: 2-Week Sprint", rows: 14},
+      metrics: CFD_PROJECT.metrics,
+    });
+    expect(await call("cfd_get_counts", {
+      sessionId: t, from: "2026-06-17", to: "2026-06-18",
+    })).toMatchObject({
+      ...about,
+      rows: [["2026-06-17", 10, 2, 2, 3, 18], ["2026-06-18", 10, 2, 2, 3, 20]],
+      nextFrom: null,
+    });
+    const {states, ...changes} =
+      await call("cfd_get_state_changes", {sessionId: t});
+    expect(changes).toMatchObject(
+      {...about, firstDate: "2026-06-01", lastDate: "2026-06-18"});
+    expect((states as Body[]).map((s) => s.change)).toEqual([0, 0, -1, 1, 20]);
+    expect((await sessions.doc(id).collection("ops").get()).size).toBe(0);
+    // A write tool refuses the session, whichever app it belongs to.
+    expect((await theme(t)).status).toBe("wrong_app");
   });
 });
 

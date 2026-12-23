@@ -60,6 +60,7 @@ import {
 import {registerStorymapTools} from "../mcp/tools/storymap";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
 import {registerForecasterTools} from "../mcp/tools/forecaster";
+import {registerCfdTools} from "../mcp/tools/cfd";
 
 const N = MAX_TOOL_INPUT_ELEMENTS;
 const CAP_MESSAGE = "arguments contain more than the maximum";
@@ -279,6 +280,7 @@ async function clientWithCap(cap: number): Promise<Client> {
   registerStorymapTools(server, db);
   registerSchedulerTools(server, db);
   registerForecasterTools(server, db);
+  registerCfdTools(server, db);
   const client = new Client({name: "c", version: "0"});
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
@@ -330,7 +332,7 @@ describe("every tool's largest legal call", () => {
   test("(a) is within MAX_TOOL_INPUT_ELEMENTS", () => {
     // Must-find: the production handler lists every tool, and the sweep sees
     // the largest one.
-    expect(rows).toHaveLength(56);
+    expect(rows).toHaveLength(60);
     expect(Math.max(...rows.map((r) => r.n))).toBeGreaterThan(5_000);
     const over = rows.filter((r) => r.n > N).map((r) => `${r.name}: ${r.n}`);
     expect(over).toEqual([]);

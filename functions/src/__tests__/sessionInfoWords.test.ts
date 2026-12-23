@@ -5,7 +5,8 @@
 // What the shared session tools tell an AI (landing v2.12.0, ruling R47):
 // get_session_info names the open app's read tool and says "product" for a
 // Story Map session and "project" for Scheduler and Forecaster. A null or
-// unknown appId gets neutral words that name all three read tools.
+// unknown appId gets neutral words that name every read tool. A SPERT CFD
+// session has its own words (MCP 1.21.0): it is read-only and has no Read Mode.
 
 jest.mock("../mcp/session", () => ({
   resolveSession: jest.fn(),
@@ -24,7 +25,8 @@ type Handler = (args: Record<string, unknown>) => Promise<ToolResult>;
 
 const SID = "11111111-1111-1111-1111-111111111111";
 const READ_TOOLS =
-  "storymap_get_product, scheduler_get_project or forecaster_get_project";
+  "storymap_get_product, scheduler_get_project, forecaster_get_project or " +
+  "cfd_get_flow_summary";
 const READ_MODE = " to discover its entity ids (Read Mode required — if " +
   "off, ask the user to enable it in the Connect AI panel), then use the " +
   "app's fine-grained create/update tools.";
@@ -88,15 +90,14 @@ describe("get_session_info names the open app's read tool", () => {
   });
 
   test.each([
-    [null, ""],
-    ["cfd", " in cfd"],
-    ["spertahp", ""],
-    ["__proto__", ""],
-    ["toString", ""],
-  ])("appId %p gets neutral words and all three read tools",
-    async (appId, inApp) => {
+    [null],
+    ["spertahp"],
+    ["__proto__"],
+    ["toString"],
+  ])("appId %p gets neutral words and every read tool",
+    async (appId) => {
       expect(await message(appId, "p1")).toBe(
-        `Something is open${inApp}. Use that app's tools to build or edit. ` +
+        "Something is open. Use that app's tools to build or edit. " +
         "To add to or edit what is open, first call the app's read tool (" +
         READ_TOOLS + ")" + READ_MODE);
       expect(await message(appId, null)).toBe("Nothing is open. Ask the " +
@@ -104,11 +105,23 @@ describe("get_session_info names the open app's read tool", () => {
     });
 });
 
+// cfdTools.test.ts has the words themselves.
+test("a CFD session is never told to edit or to turn on Read Mode",
+  async () => {
+    for (const open of ["p1", null]) {
+      expect(await message("cfd", open)).toMatch(/SPERT CFD/);
+      expect(await message("cfd", open)).not.toMatch(/edit|build|Read Mode/);
+    }
+  });
+
 describe("the shared tools' static text", () => {
-  test("get_session_info's description names all three read tools", () => {
+  test("get_session_info's description names every read tool", () => {
     const text = descriptions.get("get_session_info") ?? "";
     expect(text).toContain("learn what is currently open: a product in " +
-      "SPERT Story Map, a project in SPERT Scheduler or SPERT Forecaster.");
+      "SPERT Story Map, a project in SPERT Scheduler, SPERT Forecaster or " +
+      "SPERT CFD.");
+    expect(text).toContain("SPERT CFD is read-only: its tools read the " +
+      "project, and nothing in it can be changed.");
     expect(text).toContain("first call that app's read tool (" +
       READ_TOOLS + ")");
     expect(text).not.toContain("get_project tool");
