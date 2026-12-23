@@ -20,6 +20,9 @@ const PAGE = 'var(--background)';
 
 const after = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` });
 
+/** The strength of a lighter mark, as it is on the light page. globals.css raises it on the dark one, where it would vanish. */
+const lighter = (strength: number) => `calc(${strength} * var(--hero-lighter))`;
+
 function Axis({ d }: { d: string }) {
   return <path d={d} fill="none" stroke={LINE} strokeOpacity="0.6" strokeWidth="1" />;
 }
@@ -62,8 +65,7 @@ function ForecastDrawing() {
           height={v}
           rx="2"
           fill={FILL}
-          fillOpacity={40 + i * 20 + 8 > p85 ? 0.3 : 0.9}
-          style={after(i * 28)}
+          style={{ ...after(i * 28), fillOpacity: 40 + i * 20 + 8 > p85 ? lighter(0.3) : 0.9 }}
         />
       ))}
       {FORECAST_LINES.map(({ label, x }, k) => (
@@ -95,10 +97,12 @@ function StoryMapDrawing() {
               height="18"
               rx="4"
               fill={FILL}
-              fillOpacity={j < 2 ? 0.32 : 0.1}
               stroke={FILL}
-              strokeOpacity={j < 2 ? 0.75 : 0.4}
-              style={after(260 + c * 70 + j * 90)}
+              style={{
+                ...after(260 + c * 70 + j * 90),
+                fillOpacity: lighter(j < 2 ? 0.32 : 0.1),
+                strokeOpacity: lighter(j < 2 ? 0.75 : 0.4),
+              }}
             />
           ))}
         </g>
@@ -134,7 +138,7 @@ function GanttDrawing() {
       ))}
       {GANTT_ROWS.map(([x, firm, tail], i) => (
         <g key={x}>
-          <rect className="hero-grow-x" x={x} y={36 + i * 30} width={firm + tail} height="14" rx="4" fill={FILL} fillOpacity="0.28" style={after(i * 110 + 140)} />
+          <rect className="hero-grow-x" x={x} y={36 + i * 30} width={firm + tail} height="14" rx="4" fill={FILL} style={{ ...after(i * 110 + 140), fillOpacity: lighter(0.28) }} />
           <rect className="hero-grow-x" x={x} y={36 + i * 30} width={firm} height="14" rx="4" fill={FILL} style={after(i * 110)} />
         </g>
       ))}
@@ -237,8 +241,7 @@ function BudgetDrawing() {
           height={v}
           rx="3"
           fill={FILL}
-          fillOpacity={i < 5 ? 0.9 : 0.32}
-          style={after(i * 70)}
+          style={{ ...after(i * 70), fillOpacity: i < 5 ? 0.9 : lighter(0.32) }}
         />
       ))}
       <g className="hero-fade" style={after(750)}>
