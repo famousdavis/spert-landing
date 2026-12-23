@@ -95,7 +95,7 @@ Two daily checks in `.github/workflows/help-guides.yml` keep the list true, as s
 App tiles are driven by a simple array in `src/data/apps.tsx`. Each tile has an optional `category` field (`'app'` or `'support'`). The homepage filters by category to render the main app grid and a separate Support section. Adding a support tile means adding one object to the array. Adding an app tile also needs the app's step in the homepage headline (see below). A tile may also set `labelColor` and `labelColorDark`, used for its link label only when its brand color is under 4.5:1 against the light or dark tile background; `src/guards/tile-contrast.test.ts` holds every tile to WCAG AA in both themes.
 
 ### Homepage Headline
-One word of the headline changes every few seconds, through one step per app tile. Each step has a word, a caption and a drawing, and lights up its app's tile. Pointing at an app tile, or tabbing to it, calls up its word and holds it. `HomeShowcase.tsx` renders the headline and the app tiles together because they share that state.
+One word of the headline changes every few seconds, through one step per app tile, in the order of the tiles. Each step has a word, a caption and a drawing, and lights up its app's tile. Pointing at an app tile, or tabbing to it, calls up its word and holds it. `HomeShowcase.tsx` renders the headline and the app tiles together because they share that state.
 
 A new app tile needs a step in `src/data/hero.ts` and a drawing in `src/components/hero/HeroDrawings.tsx`. `src/guards/home-hero.test.ts` fails until every app tile has both.
 
