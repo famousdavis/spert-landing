@@ -1,0 +1,521 @@
+{
+  "schema": "spert-cfd-ai-snapshot/1",
+  "revision": "fixture-1",
+  "capturedAt": "2026-06-18T16:00:00.000Z",
+  "appVersion": "0.27.1",
+  "paired": {
+    "id": "sample01",
+    "name": "Sample: 2-Week Sprint",
+    "open": true
+  },
+  "workflow": [
+    {
+      "id": "backlog",
+      "name": "Backlog",
+      "category": "backlog",
+      "order": 0
+    },
+    {
+      "id": "analysis",
+      "name": "Analysis",
+      "category": "active",
+      "wipLimit": 3,
+      "order": 1
+    },
+    {
+      "id": "dev",
+      "name": "In Dev",
+      "category": "active",
+      "wipLimit": 5,
+      "order": 2
+    },
+    {
+      "id": "review",
+      "name": "Review",
+      "category": "active",
+      "wipLimit": 2,
+      "order": 3
+    },
+    {
+      "id": "done",
+      "name": "Done",
+      "category": "done",
+      "order": 4
+    }
+  ],
+  "snapshots": [
+    {
+      "date": "2026-06-01",
+      "counts": {
+        "backlog": 10,
+        "analysis": 2,
+        "dev": 3,
+        "review": 2,
+        "done": 0
+      }
+    },
+    {
+      "date": "2026-06-02",
+      "counts": {
+        "backlog": 9,
+        "analysis": 3,
+        "dev": 3,
+        "review": 2,
+        "done": 1
+      }
+    },
+    {
+      "date": "2026-06-03",
+      "counts": {
+        "backlog": 9,
+        "analysis": 2,
+        "dev": 3,
+        "review": 2,
+        "done": 3
+      }
+    },
+    {
+      "date": "2026-06-04",
+      "counts": {
+        "backlog": 9,
+        "analysis": 2,
+        "dev": 4,
+        "review": 2,
+        "done": 4
+      }
+    },
+    {
+      "date": "2026-06-05",
+      "counts": {
+        "backlog": 10,
+        "analysis": 2,
+        "dev": 3,
+        "review": 2,
+        "done": 6
+      }
+    },
+    {
+      "date": "2026-06-08",
+      "counts": {
+        "backlog": 10,
+        "analysis": 3,
+        "dev": 2,
+        "review": 2,
+        "done": 7
+      }
+    },
+    {
+      "date": "2026-06-09",
+      "counts": {
+        "backlog": 9,
+        "analysis": 2,
+        "dev": 3,
+        "review": 2,
+        "done": 9
+      }
+    },
+    {
+      "date": "2026-06-10",
+      "counts": {
+        "backlog": 9,
+        "analysis": 3,
+        "dev": 3,
+        "review": 2,
+        "done": 10
+      }
+    },
+    {
+      "date": "2026-06-11",
+      "counts": {
+        "backlog": 10,
+        "analysis": 2,
+        "dev": 3,
+        "review": 2,
+        "done": 12
+      }
+    },
+    {
+      "date": "2026-06-12",
+      "counts": {
+        "backlog": 9,
+        "analysis": 3,
+        "dev": 3,
+        "review": 2,
+        "done": 13
+      }
+    },
+    {
+      "date": "2026-06-15",
+      "counts": {
+        "backlog": 10,
+        "analysis": 2,
+        "dev": 3,
+        "review": 2,
+        "done": 15
+      }
+    },
+    {
+      "date": "2026-06-16",
+      "counts": {
+        "backlog": 10,
+        "analysis": 2,
+        "dev": 4,
+        "review": 2,
+        "done": 16
+      }
+    },
+    {
+      "date": "2026-06-17",
+      "counts": {
+        "backlog": 10,
+        "analysis": 2,
+        "dev": 2,
+        "review": 3,
+        "done": 18
+      }
+    },
+    {
+      "date": "2026-06-18",
+      "counts": {
+        "backlog": 10,
+        "analysis": 2,
+        "dev": 2,
+        "review": 3,
+        "done": 20
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "period": {
+        "kind": "all"
+      },
+      "label": "All data",
+      "currentInApp": true,
+      "effective": {
+        "firstDate": "2026-06-01",
+        "lastDate": "2026-06-18",
+        "snapshots": 14,
+        "spanDays": 17
+      },
+      "values": [
+        {
+          "label": "WIP",
+          "shown": "7.4",
+          "detail": "avg · 7 now",
+          "raw": 7.352941176470588,
+          "unit": "items"
+        },
+        {
+          "label": "Throughput",
+          "shown": "1.2/d",
+          "detail": "items completed",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Start Rate",
+          "shown": "1.2/d",
+          "detail": "items started",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Arrival Rate",
+          "shown": "1.2/d",
+          "detail": "new requests",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Cycle Time",
+          "shown": "6.2d",
+          "detail": "Little's Law",
+          "raw": 6.249999999999999,
+          "unit": "days"
+        },
+        {
+          "label": "Lead Time",
+          "shown": "14.4d",
+          "detail": "Little's Law\navg 16.9 items",
+          "raw": 14.4,
+          "unit": "days"
+        }
+      ],
+      "overLimit": [
+        {
+          "state": "Review",
+          "current": 3,
+          "limit": 2
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "period": {
+        "kind": "days",
+        "value": 7
+      },
+      "label": "Last 7 days",
+      "currentInApp": false,
+      "effective": {
+        "firstDate": "2026-06-11",
+        "lastDate": "2026-06-18",
+        "snapshots": 6,
+        "spanDays": 7
+      },
+      "values": [
+        {
+          "label": "WIP",
+          "shown": "7.4",
+          "detail": "avg · 7 now",
+          "raw": 7.428571428571429,
+          "unit": "items"
+        },
+        {
+          "label": "Throughput",
+          "shown": "1.1/d",
+          "detail": "items completed",
+          "raw": 1.1428571428571428,
+          "unit": "items per day"
+        },
+        {
+          "label": "Start Rate",
+          "shown": "1.1/d",
+          "detail": "items started",
+          "raw": 1.1428571428571428,
+          "unit": "items per day"
+        },
+        {
+          "label": "Arrival Rate",
+          "shown": "1.1/d",
+          "detail": "new requests",
+          "raw": 1.1428571428571428,
+          "unit": "items per day"
+        },
+        {
+          "label": "Cycle Time",
+          "shown": "6.5d",
+          "detail": "Little's Law",
+          "raw": 6.500000000000001,
+          "unit": "days"
+        },
+        {
+          "label": "Lead Time",
+          "shown": "15.0d",
+          "detail": "Little's Law\navg 17.1 items",
+          "raw": 15,
+          "unit": "days"
+        }
+      ],
+      "overLimit": [
+        {
+          "state": "Review",
+          "current": 3,
+          "limit": 2
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "period": {
+        "kind": "days",
+        "value": 14
+      },
+      "label": "Last 14 days",
+      "currentInApp": false,
+      "effective": {
+        "firstDate": "2026-06-04",
+        "lastDate": "2026-06-18",
+        "snapshots": 11,
+        "spanDays": 14
+      },
+      "values": [
+        {
+          "label": "WIP",
+          "shown": "7.3",
+          "detail": "avg · 7 now",
+          "raw": 7.321428571428571,
+          "unit": "items"
+        },
+        {
+          "label": "Throughput",
+          "shown": "1.1/d",
+          "detail": "items completed",
+          "raw": 1.1428571428571428,
+          "unit": "items per day"
+        },
+        {
+          "label": "Start Rate",
+          "shown": "1.1/d",
+          "detail": "items started",
+          "raw": 1.0714285714285714,
+          "unit": "items per day"
+        },
+        {
+          "label": "Arrival Rate",
+          "shown": "1.1/d",
+          "detail": "new requests",
+          "raw": 1.1428571428571428,
+          "unit": "items per day"
+        },
+        {
+          "label": "Cycle Time",
+          "shown": "6.4d",
+          "detail": "Little's Law",
+          "raw": 6.40625,
+          "unit": "days"
+        },
+        {
+          "label": "Lead Time",
+          "shown": "14.9d",
+          "detail": "Little's Law\navg 17.0 items",
+          "raw": 14.875,
+          "unit": "days"
+        }
+      ],
+      "overLimit": [
+        {
+          "state": "Review",
+          "current": 3,
+          "limit": 2
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "period": {
+        "kind": "days",
+        "value": 30
+      },
+      "label": "Last 30 days",
+      "currentInApp": false,
+      "effective": {
+        "firstDate": "2026-06-01",
+        "lastDate": "2026-06-18",
+        "snapshots": 14,
+        "spanDays": 17
+      },
+      "values": [
+        {
+          "label": "WIP",
+          "shown": "7.4",
+          "detail": "avg · 7 now",
+          "raw": 7.352941176470588,
+          "unit": "items"
+        },
+        {
+          "label": "Throughput",
+          "shown": "1.2/d",
+          "detail": "items completed",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Start Rate",
+          "shown": "1.2/d",
+          "detail": "items started",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Arrival Rate",
+          "shown": "1.2/d",
+          "detail": "new requests",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Cycle Time",
+          "shown": "6.2d",
+          "detail": "Little's Law",
+          "raw": 6.249999999999999,
+          "unit": "days"
+        },
+        {
+          "label": "Lead Time",
+          "shown": "14.4d",
+          "detail": "Little's Law\navg 16.9 items",
+          "raw": 14.4,
+          "unit": "days"
+        }
+      ],
+      "overLimit": [
+        {
+          "state": "Review",
+          "current": 3,
+          "limit": 2
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "period": {
+        "kind": "days",
+        "value": 90
+      },
+      "label": "Last 90 days",
+      "currentInApp": false,
+      "effective": {
+        "firstDate": "2026-06-01",
+        "lastDate": "2026-06-18",
+        "snapshots": 14,
+        "spanDays": 17
+      },
+      "values": [
+        {
+          "label": "WIP",
+          "shown": "7.4",
+          "detail": "avg · 7 now",
+          "raw": 7.352941176470588,
+          "unit": "items"
+        },
+        {
+          "label": "Throughput",
+          "shown": "1.2/d",
+          "detail": "items completed",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Start Rate",
+          "shown": "1.2/d",
+          "detail": "items started",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Arrival Rate",
+          "shown": "1.2/d",
+          "detail": "new requests",
+          "raw": 1.1764705882352942,
+          "unit": "items per day"
+        },
+        {
+          "label": "Cycle Time",
+          "shown": "6.2d",
+          "detail": "Little's Law",
+          "raw": 6.249999999999999,
+          "unit": "days"
+        },
+        {
+          "label": "Lead Time",
+          "shown": "14.4d",
+          "detail": "Little's Law\navg 16.9 items",
+          "raw": 14.4,
+          "unit": "days"
+        }
+      ],
+      "overLimit": [
+        {
+          "state": "Review",
+          "current": 3,
+          "limit": 2
+        }
+      ],
+      "warnings": []
+    }
+  ],
+  "truncatedBefore": null,
+  "degraded": null
+}

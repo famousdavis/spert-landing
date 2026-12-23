@@ -48,6 +48,7 @@ import {
 import {registerSharedSessionTools} from "../mcp/tools/shared";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
 import {registerForecasterTools} from "../mcp/tools/forecaster";
+import {registerCfdTools} from "../mcp/tools/cfd";
 import {finds} from "./fixtures/liveSession";
 
 const mockResolveSession =
@@ -503,10 +504,10 @@ describe("Story Map's AI text calls the work a product", () => {
 
 // A tool name an AI is told to call. "\b" does not match after "spert" in
 // "spertstorymap", and "_" is a word character, so a name stays in one piece.
-const TOOL_NAME = /\b(?:storymap|scheduler|forecaster)_[a-z_]+/g;
+const TOOL_NAME = /\b(?:storymap|scheduler|forecaster|cfd)_[a-z_]+/g;
 
 /**
- * Each tool the four registrars register, with its rendered description,
+ * Each tool the five registrars register, with its rendered description,
  * whitespace collapsed.
  * @return {Map<string, string>} Descriptions by tool name.
  */
@@ -522,6 +523,7 @@ function registeredTools(): Map<string, string> {
   registerStorymapTools(fakeServer, {} as never);
   registerSchedulerTools(fakeServer, {} as never);
   registerForecasterTools(fakeServer, {} as never);
+  registerCfdTools(fakeServer, {} as never);
   return tools;
 }
 
@@ -540,9 +542,12 @@ describe("a tool name in AI text is a registered tool", () => {
         "storymap_get_product",
         "scheduler_get_project",
         "forecaster_get_project",
+        "cfd_get_flow_summary",
       ]));
       expect(unregistered(["Read it with storymap_get_prodcut first."]))
         .toEqual(["storymap_get_prodcut"]);
+      expect(unregistered(["Call cfd_get_flow_sumary first."]))
+        .toEqual(["cfd_get_flow_sumary"]);
     });
 
   test("in the tool descriptions", () => {
@@ -554,6 +559,12 @@ describe("a tool name in AI text is a registered tool", () => {
     // Must-find control: the read tool's name is among this file's strings,
     // so an empty or wrong read cannot pass.
     expect(found(texts)).toContain("storymap_get_product");
+    expect(unregistered(texts)).toEqual([]);
+  });
+
+  test("in the strings of cfd.ts", () => {
+    const texts = strings("cfd.ts");
+    expect(found(texts)).toContain("cfd_get_flow_summary");
     expect(unregistered(texts)).toEqual([]);
   });
 });

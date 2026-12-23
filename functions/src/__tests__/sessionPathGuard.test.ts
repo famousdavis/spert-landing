@@ -37,9 +37,9 @@ function offences(source: string): string[] {
   return found;
 }
 
-test("the scan reads the four tool files", () => {
-  expect(files.sort()).toEqual(
-    ["forecaster.ts", "scheduler.ts", "shared.ts", "storymap.ts"]);
+test("the scan reads the five tool files", () => {
+  expect(files.sort()).toEqual([
+    "cfd.ts", "forecaster.ts", "scheduler.ts", "shared.ts", "storymap.ts"]);
 });
 
 test.each(files)("%s reaches sessions only through the loader", (file) => {

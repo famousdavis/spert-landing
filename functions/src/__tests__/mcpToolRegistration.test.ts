@@ -15,6 +15,7 @@ import {registerSharedSessionTools} from "../mcp/tools/shared";
 import {registerStorymapTools} from "../mcp/tools/storymap";
 import {registerSchedulerTools} from "../mcp/tools/scheduler";
 import {registerForecasterTools} from "../mcp/tools/forecaster";
+import {registerCfdTools} from "../mcp/tools/cfd";
 import {whereToken} from "./fixtures/liveSession";
 
 // Shared AI op-name registry (duplicated verbatim across repos; see
@@ -33,6 +34,7 @@ type SharedParams = Parameters<typeof registerSharedSessionTools>;
 type StorymapParams = Parameters<typeof registerStorymapTools>;
 type SchedulerParams = Parameters<typeof registerSchedulerTools>;
 type ForecasterParams = Parameters<typeof registerForecasterTools>;
+type CfdParams = Parameters<typeof registerCfdTools>;
 
 interface CollidingServer {
   names: Set<string>;
@@ -300,11 +302,11 @@ describe("MCP tool registration collision", () => {
 });
 
 describe("manifest census", () => {
-  test("the server advertises exactly 56 tools", () => {
-    // 22 Story Map + 29 Scheduler + 3 Forecaster + 2 shared (the three Section
-    // tools, the 27th to 29th Scheduler tools, since MCP 1.16.0;
+  test("the server advertises exactly 60 tools", () => {
+    // 22 Story Map + 29 Scheduler + 3 Forecaster + 4 CFD + 2 shared (the three
+    // Section tools, the 27th to 29th Scheduler tools, since MCP 1.16.0;
     // storymap_bulk_update_backbones, the 22nd Story Map tool, since MCP
-    // 1.17.0). A cached MCP client keys off this count and
+    // 1.17.0; the CFD tools since MCP 1.21.0). A cached MCP client keys off this count and
     // serverInfo.version, so a silent change here is a change to what every
     // paired AI believes is available.
     const {tools, server} = capturingServer();
@@ -324,12 +326,17 @@ describe("manifest census", () => {
       server as unknown as ForecasterParams[0],
       db as ForecasterParams[1],
     );
+    registerCfdTools(
+      server as unknown as CfdParams[0],
+      db as CfdParams[1],
+    );
 
     const names = [...tools.keys()];
-    expect(names).toHaveLength(56);
+    expect(names).toHaveLength(60);
     expect(names.filter((n) => n.startsWith("storymap_"))).toHaveLength(22);
     expect(names.filter((n) => n.startsWith("scheduler_"))).toHaveLength(29);
     expect(names.filter((n) => n.startsWith("forecaster_"))).toHaveLength(3);
+    expect(names.filter((n) => n.startsWith("cfd_"))).toHaveLength(4);
 
     // Forecaster is read-only by construction: no write tool, and no entry in
     // the shared op-name registry.
@@ -339,11 +346,19 @@ describe("manifest census", () => {
       "forecaster_get_glossary",
       "forecaster_get_project",
     ]);
+
+    // So is CFD.
+    expect(names.filter((n) => n.startsWith("cfd_")).sort()).toEqual([
+      "cfd_explain_method",
+      "cfd_get_counts",
+      "cfd_get_flow_summary",
+      "cfd_get_state_changes",
+    ]);
   });
 
-  test("Forecaster contributes no ops to the shared registry", () => {
+  test("Forecaster and CFD contribute no ops to the shared registry", () => {
     const allOps = [...contract.schedulerOps, ...contract.storymapOps];
-    expect(allOps.filter((o) => o.includes("forecast"))).toEqual([]);
+    expect(allOps.filter((o) => /forecast|cfd|flow/.test(o))).toEqual([]);
   });
 });
 

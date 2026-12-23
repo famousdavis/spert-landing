@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.18.0',
+    date: 'December 23, 2026',
+    sections: [
+      {
+        heading: 'Improvements',
+        items: [
+          'The Connect AI server is ready for SPERT® CFD, read-only. SPERT® CFD itself can’t connect yet, so nothing changes in any app today.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.17.4',
     date: 'December 22, 2026',
     sections: [
