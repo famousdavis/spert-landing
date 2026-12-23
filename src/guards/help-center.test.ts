@@ -233,15 +233,16 @@ describe('Connect AI setup page', () => {
   });
 
   /**
-   * G17 (2.15.6). The "Then, in the app" steps fit all three apps. Story Map's and Scheduler's prompt button is
-   * "Copy Prompt" (their ConnectPanel / ConnectAiPanel); Forecaster's is "Copy prompt for your AI" (its
-   * ConnectAiPanel), and its consent dialog offers Read Mode only (ConnectAiConsentModal). Until 2.15.6 the steps
-   * named only "Copy Prompt" and said nothing of Forecaster's one choice. If an app renames its button, this
-   * literal and the page change together, on purpose.
+   * G17 (2.15.6, 2.17.4). The "Then, in the app" steps fit all three apps. The prompt button is "Copy prompt for
+   * your AI" in every one (Story Map's ConnectPanel, Scheduler's and Forecaster's ConnectAiPanel), so the step
+   * names it once, for no app in particular. Forecaster's consent dialog offers Read Mode only
+   * (ConnectAiConsentModal). Until 2.17.4 the step gave Story Map's and Scheduler's old name, "Copy Prompt", first;
+   * that name must not come back. If the apps rename the button, this literal and the page change together, on
+   * purpose.
    */
-  it('G17: names every app\'s prompt button, and Forecaster\'s one choice', () => {
-    expect(pageSource).toContain('Click <Ui>Copy Prompt</Ui>');
-    expect(pageSource).toContain('<Ui>Copy prompt for your AI</Ui>');
+  it('G17: names the prompt button as every app shows it, and Forecaster\'s one choice', () => {
+    expect(pageSource).toContain('Click <Ui>Copy prompt for your AI</Ui>.');
+    expect(pageSource).not.toContain('Copy Prompt');
     expect(pageSource).toMatch(/Read\s+Mode is the only choice: the assistant can read the open project but never change it\./);
   });
 
@@ -259,6 +260,9 @@ describe('Connect AI setup page', () => {
     expect(text).toContain('Signing out ends it too: if the app can&rsquo;t reach the service at that moment, it tells you and keeps trying.');
     // 2.17.0: resolving a pairing code replaces the token the assistant before it held (MCP 1.20.0).
     expect(text).toContain('One chat at a time: using a new code disconnects the assistant or chat you paired before.');
+    // 2.17.4: the panel stops replacing codes while an assistant is connected, but fetches a new one when it opens.
+    expect(text).toContain('Close the Connect AI panel and open it again for a new code, then copy the prompt again and paste that.');
+    expect(text).not.toContain('replaces them as they expire');
     expect(text).not.toContain('A code works once');
     expect(text).not.toContain('only with the project you have open');
   });

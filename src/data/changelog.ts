@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.17.4',
+    date: 'December 22, 2026',
+    sections: [
+      {
+        heading: 'Improvements',
+        items: [
+          'The Connect AI setup page now names the button as all three apps show it: Copy prompt for your AI.',
+          'The setup page’s answer to a refused code now says how to get a new one: close the Connect AI panel and open it again.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.17.3',
     date: 'December 22, 2026',
     sections: [

@@ -504,7 +504,7 @@ export default function ConnectAiPage() {
               Mode is the only choice: the assistant can read the open project but never change it.
             </li>
             <li>
-              Click <Ui>Copy Prompt</Ui> (in {formatName('SPERT® Forecaster')}, <Ui>Copy prompt for your AI</Ui>).
+              Click <Ui>Copy prompt for your AI</Ui>.
             </li>
             <li>
               Paste it into your assistant and send it. In ChatGPT and Gemini, type <Code>@</Code> and pick <Name />{' '}
@@ -580,8 +580,8 @@ export default function ConnectAiPage() {
             <div>
               <dt className="font-semibold text-zinc-700 dark:text-zinc-300">The code is refused</dt>
               <dd>
-                Codes expire after 15 minutes and work once, and the Connect AI panel replaces them as they expire.
-                Copy the prompt again from the panel and paste that.
+                Codes expire after 15 minutes and work once. Close the Connect AI panel and open it again for a new
+                code, then copy the prompt again and paste that.
               </dd>
             </div>
             <div>
