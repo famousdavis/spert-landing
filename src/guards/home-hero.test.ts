@@ -61,6 +61,82 @@ describe('H2: every step has a drawing, and every drawing a step', () => {
   });
 });
 
+describe('H3: the words and the dots can be read on the page itself', () => {
+  type Theme = 'light' | 'dark';
+  const rules: Rule[] = [];
+  postcss.parse(readFileSync(join(process.cwd(), 'src', 'app', 'globals.css'), 'utf8')).walkRules((r) => void rules.push(r));
+
+  /** The last value a selector gives a property, by exactly that selector. */
+  const valueOf = (selector: string, prop: string): string | undefined =>
+    rules
+      .filter((r) => r.selectors.includes(selector))
+      .flatMap((r) => r.nodes.filter((n): n is Declaration => n.type === 'decl' && n.prop === prop))
+      .at(-1)?.value;
+  const themed = (theme: Theme, selector: string, prop: string) =>
+    (theme === 'dark' ? valueOf(`.dark ${selector}`, prop) : undefined) ?? valueOf(selector, prop);
+
+  /** The page's own color, read from globals.css: a premise typed in here would go stale in silence. */
+  const pageColor = (theme: Theme) => valueOf(theme === 'dark' ? ':root.dark' : ':root', '--background');
+
+  const channels = (hex: string | undefined, what: string): number[] => {
+    if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) throw new Error(`${what}: ${JSON.stringify(hex)} is not #rrggbb, so it cannot be checked`);
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  };
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  /** WCAG 2.2 ratio of a color laid over the page at a given strength, 1 being solid. */
+  const ratio = (color: string | undefined, page: string | undefined, what: string, strength = 1) => {
+    const under = channels(page, `${what}, page color`);
+    const over = channels(color, what).map((v, i) => v * strength + under[i] * (1 - strength));
+    const [a, b] = [luminance(over), luminance(under)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+
+  it('computes known ratios (self-check)', () => {
+    expect(ratio('#000000', '#ffffff', 'self-check').toFixed(2)).toBe('21.00');
+    expect(ratio('#767676', '#ffffff', 'self-check').toFixed(2)).toBe('4.54');
+    expect(ratio('#000000', '#ffffff', 'self-check', 0).toFixed(2)).toBe('1.00');
+    expect(() => ratio('var(--x)', '#ffffff', 'self-check')).toThrow(/not #rrggbb/);
+  });
+
+  it('found a different page color for each theme', () => {
+    expect(pageColor('light')).toBeDefined();
+    expect(pageColor('dark')).toBeDefined();
+    expect(pageColor('light')).not.toBe(pageColor('dark'));
+  });
+
+  // A step without a tile is H1's to report. Thrown here, it would stop this whole file from loading.
+  const stepApps = heroSteps.flatMap((step) => {
+    const app = appTiles.find((a) => a.url === step.appUrl);
+    return app ? [{ app, word: step.word }] : [];
+  });
+
+  it.each<Theme>(['light', 'dark'])('every word is at least 4.5:1 on the %s page', (theme) => {
+    const low = stepApps
+      .map(({ app, word }) => {
+        const color = (theme === 'dark' ? app.labelColorDark : app.labelColor) ?? app.color;
+        return { word, color, is: ratio(color, pageColor(theme), `"${word}" (${theme})`) };
+      })
+      .filter(({ is }) => is < 4.5)
+      .map(({ word, color, is }) => `"${word}" ${color} is ${is.toFixed(2)}:1`);
+    expect(stepApps.length).toBeGreaterThan(0);
+    expect(low, low.join('\n')).toEqual([]);
+  });
+
+  it.each<Theme>(['light', 'dark'])('every dot is at least 3:1 on the %s page, showing or not', (theme) => {
+    const strength = Number(themed(theme, '.hero-dot', 'opacity') ?? 1);
+    const idle = ratio(themed(theme, '.hero-dot', 'background-color'), pageColor(theme), `a dot (${theme})`, strength);
+    expect(idle, `a dot that is not showing is ${idle.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
+
+    // The dot that is showing takes the app's own color.
+    expect(valueOf('[aria-current="true"] > .hero-dot', 'background-color')).toBe('var(--hero-fill)');
+    const low = stepApps.filter(({ app, word }) => ratio(app.color, pageColor(theme), `the dot for "${word}" (${theme})`) < 3);
+    expect(low.map(({ word }) => word)).toEqual([]);
+  });
+});
+
 describe('H4: the first word', () => {
   it('is Forecaster, with the word the page had before it moved', () => {
     const forecaster = appTiles.find((app) => app.name === 'SPERT® Forecaster');
@@ -152,6 +228,14 @@ describe('H5: the rotation', () => {
       expect(mayTimerRun(left, false, false)).toBe(true);
       expect(left.waitToken).toBeGreaterThan(both.waitToken);
     });
+  });
+
+  it.each<[string, RotationEvent, RotationEvent]>([
+    ['the pointer leaves', { type: 'pointerEnter', appUrl: A }, { type: 'pointerLeave' }],
+    ['focus leaves', { type: 'focusEnter', appUrl: A }, { type: 'focusLeave' }],
+  ])('(f) a hold ending by itself starts the wait again: %s', (_, enter, leave) => {
+    const held = after([enter]);
+    expect(after([leave], held).waitToken).toBeGreaterThan(held.waitToken);
   });
 
   it('(g) a press pauses while playing and plays while not, the first press under reduced motion included', () => {
