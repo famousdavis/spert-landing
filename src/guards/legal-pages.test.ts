@@ -65,12 +65,18 @@ describe('How the apps are tested', () => {
     expect(text).toContain('Not a warranty.');
   });
 
-  /** The page's date is the day of the release that last checked it, so it is a changelog date. */
-  it('carries the date of a release', () => {
+  /**
+   * The page's date is the day of the release that last checked its statements. When a later release checks them
+   * again, move the date on the page and this version together.
+   */
+  const CHECKED_IN = '2.20.0';
+  it('carries the date of the release that last checked it', () => {
     const asOf = /const AS_OF = '([^']+)'/.exec(
       readFileSync(join(process.cwd(), 'src', 'app', 'how-the-apps-are-tested', 'page.tsx'), 'utf-8'),
     )?.[1];
-    expect(changelog.map((e) => e.date)).toContain(asOf);
+    const release = changelog.find((e) => e.version === CHECKED_IN);
+    expect(release, `no changelog entry for ${CHECKED_IN}`).toBeDefined();
+    expect(asOf, `the page's date is not the date of the ${CHECKED_IN} entry`).toBe(release?.date);
   });
 });
 
@@ -81,10 +87,9 @@ describe('the Approval Kit page says what has changed since the kit was checked'
     for (const sentence of [
       'The facts in this edition were checked on November 29, 2026. Since then:',
       'spertsuite.com and the apps count visits with Vercel Web Analytics, without cookies, as the Privacy Policy (section 2.8) describes.',
-      'The apps no longer have a storage setting. Signed out, your work stays in your browser. Signed in, it is saved in your account.',
-      'To remove all SPERT® data from a browser, export what you need and then clear the site’s data. Deleting projects may not remove everything.',
-      'The Terms of Service changed on December 31, 2026. Where this kit quotes Section 5.4, the new Terms replace the quotation.',
-      'A new edition is in preparation.',
+      'The apps no longer have a storage setting. Signed out, your work stays in your browser, unless you use Connect AI. Signed in, it is saved in your account.',
+      'A Connect AI session now ends no later than 30 days after it starts, and SPERT® CFD offers Connect AI, read-only, from version 0.28.0.',
+      'New Terms of Service take effect on December 31, 2026. From then, where this kit quotes Section 5.4, the new Terms replace the quotation.',
     ]) {
       expect(text).toContain(sentence);
     }

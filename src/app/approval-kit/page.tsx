@@ -63,19 +63,18 @@ export default function ApprovalKitPage() {
               Policy (section 2.8) describes.
             </li>
             <li>
-              The apps no longer have a storage setting. Signed out, your work stays in your browser. Signed in, it
-              is saved in your account.
+              The apps no longer have a storage setting. Signed out, your work stays in your browser, unless you
+              use Connect AI. Signed in, it is saved in your account.
             </li>
             <li>
-              To remove all SPERT&reg; data from a browser, export what you need and then clear the site&rsquo;s
-              data. Deleting projects may not remove everything.
+              A Connect AI session now ends no later than 30 days after it starts, and SPERT&reg; CFD offers Connect
+              AI, read-only, from version 0.28.0.
             </li>
             <li>
-              The Terms of Service changed on December 31, 2026. Where this kit quotes Section 5.4, the new Terms
-              replace the quotation.
+              New Terms of Service take effect on December 31, 2026. From then, where this kit quotes Section 5.4,
+              the new Terms replace the quotation.
             </li>
           </ul>
-          <p className={`mt-2 ${TEXT_CLASS}`}>A new edition is in preparation.</p>
         </section>
 
         <h3 className={SECTION_HEADING_CLASS}>Start here</h3>

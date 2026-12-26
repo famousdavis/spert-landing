@@ -484,7 +484,7 @@ export default function ConnectAiPage() {
             </li>
             <li>
               You can end it at any time with Disconnect in the app. Signing out ends it too: if the app can&rsquo;t
-              reach the service at that moment, it tells you and keeps trying. Otherwise it ends by itself 7 days
+              reach the service at that moment, it tells you and lets you try again. Otherwise it ends by itself 7 days
               after it was last used, and 30 days after you connected at the latest.
             </li>
           </ul>
