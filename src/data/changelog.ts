@@ -13,6 +13,32 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.20.0',
+    date: 'December 25, 2026',
+    sections: [
+      {
+        heading: 'Legal',
+        items: [
+          'Published new editions of the Terms of Service (1.5), Privacy Policy (1.6), AI Privacy Notice (2.4) and AI Connectivity Consent Notice (2.4), effective December 31, 2026.',
+          'The Security page now says what security testing is allowed: in good faith, within the scope it lists, using only your own account and your own data.',
+          'The Approval Kit page now lists what has changed since the kit was checked on November 29, 2026.',
+        ],
+      },
+      {
+        heading: 'New page',
+        items: [
+          'How the apps are tested: what every change has to pass before it is released, and where to read the source code and test results for yourself.',
+        ],
+      },
+      {
+        heading: 'Connect AI',
+        items: [
+          'The setup page now says that a connection ends 30 days after you connected at the latest, however often it is used. It also names Grok’s maker as SpaceX Super Intelligence.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.19.2',
     date: 'December 23, 2026',
     sections: [

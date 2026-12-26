@@ -73,7 +73,7 @@ export const ASSISTANTS: readonly AssistantSection[] = [
   },
   {
     id: 'grok',
-    maker: 'xAI',
+    maker: 'SpaceX Super Intelligence',
     name: 'Grok',
     calledThere: 'a custom connector',
     where: 'grok.com/connectors',
