@@ -250,14 +250,16 @@ describe('Connect AI setup page', () => {
    * G18 (2.15.7). What the page promises about a connection matches what the apps and server do, as the Approval
    * Kit records it: a pairing code closes 60 seconds after its first use (not "works once"); a session stays with
    * the project it was connected from, except that Forecaster's follows the viewed project; and a sign-out whose
-   * teardown can't reach the service tells the user and retries. Until 2.15.7 the page said each more bluntly.
+   * teardown can't reach the service tells the user and offers Try again. Until 2.15.7 the page said each more
+   * bluntly, and until 2.20.0 that the app "keeps trying": no app does so on a timer.
    */
   it('G18: states the pairing-code, project and sign-out facts exactly', () => {
     const text = pageSource.replace(/\s+/g, ' ');
     expect(text).toContain('A code stops working 60 seconds after it is first used, and expires after 15 minutes if unused.');
     expect(text).toContain("It works only with the project you connected it from, and only in the ways you allowed.");
     expect(text).toContain('it follows the project you are viewing.');
-    expect(text).toContain('Signing out ends it too: if the app can&rsquo;t reach the service at that moment, it tells you and keeps trying.');
+    expect(text).toContain('Signing out ends it too: if the app can&rsquo;t reach the service at that moment, it tells you and lets you try again.');
+    expect(text).not.toContain('keeps trying');
     // 2.17.0: resolving a pairing code replaces the token the assistant before it held (MCP 1.20.0).
     expect(text).toContain('One chat at a time: using a new code disconnects the assistant or chat you paired before.');
     // 2.17.4: the panel stops replacing codes while an assistant is connected, but fetches a new one when it opens.

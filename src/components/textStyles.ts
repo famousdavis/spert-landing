@@ -3,13 +3,14 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * Body text styles shared by the Approval Kit and the Help Center pages.
+ * Body text styles shared by the Approval Kit, Help Center, Security and
+ * "How the apps are tested" pages.
  *
- * ⚠️ TWO PAGES STILL KEEP THEIR OWN COPIES of some of these strings, byte for
- * byte: src/app/security/page.tsx (all four) and src/app/contact/page.tsx
- * (LINK_CLASS). A restyle made here does not reach them. Moving them onto this
- * module was deferred in 2.13.0 to keep that release's style move to the two
- * pages it measured; do it on the next edit to either page.
+ * ⚠️ ONE PAGE STILL KEEPS ITS OWN COPY of LINK_CLASS, byte for byte:
+ * src/app/contact/page.tsx. A restyle made here does not reach it. Moving it
+ * onto this module was deferred in 2.13.0 to keep that release's style move to
+ * the two pages it measured; do it on the next edit to that page. (The Security
+ * page moved in 2.20.0.)
  */
 
 /**

@@ -36,6 +36,8 @@ spert-landing-page/
 │   │   │   └── page.tsx       # Training inquiry form (Formspree)
 │   │   ├── security/
 │   │   │   └── page.tsx       # Security policy and reporting
+│   │   ├── how-the-apps-are-tested/
+│   │   │   └── page.tsx       # How the apps are tested (words held by guards/legal-pages.test.ts)
 │   │   └── changelog/
 │   │       └── page.tsx       # Version history
 │   ├── components/
@@ -82,7 +84,7 @@ spert-landing-page/
 `public/TOS.pdf` and `public/PRIVACY.pdf` are the canonical versions of the Terms of Service and Privacy Policy shared across all six SPERT® web apps. Other apps link directly to these URLs — do not rename or relocate.
 
 ### Pages
-The site's pages are the homepage (`page.tsx`), the Help Center (`help/page.tsx` and one `help/[app]/page.tsx` page per app), the Approval Kit (`approval-kit/page.tsx`), the contact and training forms (`contact/page.tsx`, `training/page.tsx`), the security page (`security/page.tsx`) and the changelog (`changelog/page.tsx`). All are static, and all share the `Header` and `Footer` components. The two form pages use a shared `FormPageShell` component for layout and Formspree submission logic.
+The site's pages are the homepage (`page.tsx`), the Help Center (`help/page.tsx` and one `help/[app]/page.tsx` page per app), the Approval Kit (`approval-kit/page.tsx`), the contact and training forms (`contact/page.tsx`, `training/page.tsx`), the security page (`security/page.tsx`), the page on how the apps are tested (`how-the-apps-are-tested/page.tsx`) and the changelog (`changelog/page.tsx`). All are static, and all share the `Header` and `Footer` components. The two form pages use a shared `FormPageShell` component for layout and Formspree submission logic.
 
 Retired addresses redirect permanently (`redirects()` in `next.config.ts`): `/bug-report` (2.6.0) and `/request` (2.8.0) go to `/contact`, and `/support` (2.13.0) goes to `/help`.
 

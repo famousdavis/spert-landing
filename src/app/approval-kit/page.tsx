@@ -38,10 +38,44 @@ export default function ApprovalKitPage() {
           Approval Kit
         </h2>
         <p className={TEXT_CLASS}>
-          {APPROVAL_KIT.documents.length} documents that help a project manager get the SPERT&reg;
+          {APPROVAL_KIT.documents.length}{' '}
+          documents that help a project manager get the SPERT&reg;
           Suite approved for use at work. They support your organization&rsquo;s approval process; they are not legal,
           compliance or security advice.
         </p>
+
+        {/* What has changed since the kit's facts were checked. It names no Privacy Policy version, so a new
+            edition does not make it stale. Pinned in src/guards/legal-pages.test.ts. Remove it when the next
+            kit edition is published. */}
+        <section
+          aria-labelledby="kit-notice"
+          className="mt-6 rounded-lg border border-zinc-300 bg-zinc-50 p-4 dark:border-zinc-600 dark:bg-zinc-900"
+        >
+          <h3 id="kit-notice" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Changes since this edition
+          </h3>
+          <p className={`mt-2 ${TEXT_CLASS}`}>
+            The facts in this edition were checked on November 29, 2026. Since then:
+          </p>
+          <ul className={`mt-2 ${LIST_CLASS}`}>
+            <li>
+              spertsuite.com and the apps count visits with Vercel Web Analytics, without cookies, as the Privacy
+              Policy (section 2.8) describes.
+            </li>
+            <li>
+              The apps no longer have a storage setting. Signed out, your work stays in your browser, unless you
+              use Connect AI. Signed in, it is saved in your account.
+            </li>
+            <li>
+              A Connect AI session now ends no later than 30 days after it starts, and SPERT&reg; CFD offers Connect
+              AI, read-only, from version 0.28.0.
+            </li>
+            <li>
+              New Terms of Service take effect on December 31, 2026. From then, where this kit quotes Section 5.4,
+              the new Terms replace the quotation.
+            </li>
+          </ul>
+        </section>
 
         <h3 className={SECTION_HEADING_CLASS}>Start here</h3>
         <ul className={LIST_CLASS}>

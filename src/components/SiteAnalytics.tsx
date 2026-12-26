@@ -9,7 +9,7 @@ import { Analytics, type BeforeSendEvent } from '@vercel/analytics/next';
 import { HELP_APPS } from '../data/help';
 
 /**
- * Vercel Web Analytics, with what it sends cleaned first. Privacy Policy 1.5 §2.8 says page addresses reach Vercel
+ * Vercel Web Analytics, with what it sends cleaned first. Privacy Policy §2.8 says page addresses reach Vercel
  * without their query string. Vercel sends the full address by default (its own redaction example deletes a
  * parameter from `event.url`), so every event passes through `redactEvent`.
  *
@@ -33,6 +33,7 @@ export const STATIC_PAGES: readonly string[] = [
   '/contact',
   '/help',
   '/help/connect-ai',
+  '/how-the-apps-are-tested',
   '/security',
   '/training',
 ];
