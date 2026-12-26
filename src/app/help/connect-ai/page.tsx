@@ -254,8 +254,9 @@ const STEPS: Record<string, ReactNode> = {
           In a Copilot Studio agent, open <Ui>Tools → Add a tool → New tool → Model Context Protocol</Ui>.
         </li>
         <li>
-          Fill in <Ui>Server name</Ui> (<Name />), <Ui>Server description</Ui> (for example, &ldquo;Builds and edits
-          SPERT Story Map products and SPERT Scheduler projects, and reads SPERT Forecaster projects&rdquo;) and{' '}
+          Fill in <Ui>Server name</Ui> (<Name />), <Ui>Server description</Ui>{' '}
+          (for example, &ldquo;Builds and edits SPERT Story Map products and SPERT Scheduler projects,
+          and reads SPERT Forecaster projects&rdquo;) and{' '}
           <Ui>Server URL</Ui> (<Address />).
         </li>
         <li>
