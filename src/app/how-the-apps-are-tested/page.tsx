@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 /** The day the statements below were last checked: the day of the release that publishes them. */
-const AS_OF = 'December 25, 2026';
+const AS_OF = 'December 26, 2026';
 
 /** The profile page pins exactly the six apps' repositories. */
 const GITHUB_URL = 'https://github.com/famousdavis';

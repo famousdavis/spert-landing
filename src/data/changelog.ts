@@ -14,7 +14,7 @@ export interface ChangelogEntry {
 export const changelog: ChangelogEntry[] = [
   {
     version: '2.20.0',
-    date: 'December 25, 2026',
+    date: 'December 26, 2026',
     sections: [
       {
         heading: 'Legal',
