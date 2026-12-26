@@ -196,7 +196,7 @@ const STEPS: Record<string, ReactNode> = {
 
   grok: (
     <>
-      <Part label="Who can add it">anyone with a Grok account. xAI names no plan limit.</Part>
+      <Part label="Who can add it">anyone with a Grok account. Its maker names no plan limit.</Part>
       <ol className={`mt-2 ${STEPS_CLASS}`}>
         <li>Go to grok.com/connectors.</li>
         <li>
@@ -254,8 +254,9 @@ const STEPS: Record<string, ReactNode> = {
           In a Copilot Studio agent, open <Ui>Tools → Add a tool → New tool → Model Context Protocol</Ui>.
         </li>
         <li>
-          Fill in <Ui>Server name</Ui> (<Name />), <Ui>Server description</Ui> (for example, &ldquo;Builds and edits
-          SPERT Story Map products and SPERT Scheduler projects, and reads SPERT Forecaster projects&rdquo;) and{' '}
+          Fill in <Ui>Server name</Ui> (<Name />), <Ui>Server description</Ui>{' '}
+          (for example, &ldquo;Builds and edits SPERT Story Map products and SPERT Scheduler projects,
+          and reads SPERT Forecaster projects&rdquo;) and{' '}
           <Ui>Server URL</Ui> (<Address />).
         </li>
         <li>
@@ -483,8 +484,8 @@ export default function ConnectAiPage() {
             </li>
             <li>
               You can end it at any time with Disconnect in the app. Signing out ends it too: if the app can&rsquo;t
-              reach the service at that moment, it tells you and keeps trying. Otherwise it ends by itself 7 days
-              after it was last used.
+              reach the service at that moment, it tells you and lets you try again. Otherwise it ends by itself 7 days
+              after it was last used, and 30 days after you connected at the latest.
             </li>
           </ul>
           <p className={`mt-2 ${TEXT_CLASS}`}>

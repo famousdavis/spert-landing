@@ -6,21 +6,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
+import { LINK_CLASS, LIST_CLASS, SECTION_HEADING_CLASS, TEXT_CLASS } from '@/components/textStyles';
 
 export const metadata: Metadata = {
   title: 'Security | SPERT® Suite',
 };
-
-/**
- * Body links are underlined so they don't rely on colour alone, and use the
- * 600/400 blues, which meet WCAG AA on this page's light and dark backgrounds.
- */
-const LINK_CLASS =
-  'text-blue-600 underline underline-offset-2 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300';
-
-const SECTION_HEADING_CLASS = 'mt-8 mb-2 text-lg font-semibold text-spert-blue';
-const TEXT_CLASS = 'text-sm leading-relaxed text-zinc-600 dark:text-zinc-400';
-const LIST_CLASS = 'list-disc pl-6 space-y-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400';
 
 /** Each repository has GitHub's private vulnerability reporting enabled. */
 const REPOSITORIES = [
@@ -111,7 +101,10 @@ export default function SecurityPage() {
           The SPERT&reg; Suite does not run a paid bug bounty.
         </p>
 
-        <h3 className={SECTION_HEADING_CLASS}>Scope</h3>
+        {/* Terms of Service §4 bans security testing except as "the rules published at
+            spertsuite.com/security" permit: this section is those rules. Its words are pinned in
+            src/guards/legal-pages.test.ts. */}
+        <h3 className={SECTION_HEADING_CLASS}>Scope and rules for testing</h3>
         <p className={TEXT_CLASS}>
           In scope: spertsuite.com, the SPERT&reg; Suite apps at spertsuite.com addresses, and the
           SPERT&reg; Suite&rsquo;s own server code, including the Connect AI server.
@@ -126,6 +119,14 @@ export default function SecurityPage() {
           <li>denial-of-service, load or volume testing;</li>
           <li>social engineering and phishing.</li>
         </ul>
+        <p className={`mt-3 ${TEXT_CLASS}`}>
+          You may test in good faith within this scope, using only your own account and your own
+          data. For anything else, ask us first at{' '}
+          <a href="mailto:security@spertsuite.com" className={`${LINK_CLASS} font-semibold`}>
+            security@spertsuite.com
+          </a>
+          .
+        </p>
 
         <h3 className={SECTION_HEADING_CLASS}>Privacy</h3>
         <p className={TEXT_CLASS}>
@@ -142,6 +143,13 @@ export default function SecurityPage() {
             /.well-known/security.txt
           </a>{' '}
           (RFC 9116).
+        </p>
+        <p className={`mt-3 ${TEXT_CLASS}`}>
+          See also:{' '}
+          <Link href="/how-the-apps-are-tested" className={LINK_CLASS}>
+            How the apps are tested
+          </Link>
+          .
         </p>
       </main>
 

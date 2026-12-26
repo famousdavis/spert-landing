@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { NOT_FOUND, STATIC_PAGES, redactEvent, routeFor } from '../components/SiteAnalytics';
 import { HELP_APPS } from '../data/help';
 
-// Privacy Policy 1.5 §2.8 promises page addresses reach Vercel without a query string. The route (`dp`) is sent too,
+// Privacy Policy §2.8 promises page addresses reach Vercel without a query string. The route (`dp`) is sent too,
 // and on a 404 the SDK would send it as the raw path, so routeFor reports anything unknown as /404.
 describe('analytics redaction', () => {
   it('drops the query string and fragment, keeps a known path', () => {

@@ -18,7 +18,7 @@ const ORIGIN = 'https://spertsuite.com';
  * so they are not listed here either.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const pages = ['/', '/help', CONNECT_AI_PATH, '/approval-kit', '/contact', '/training', '/security', '/changelog'];
+  const pages = ['/', '/help', CONNECT_AI_PATH, '/approval-kit', '/contact', '/training', '/security', '/how-the-apps-are-tested', '/changelog'];
   const help = HELP_APPS.filter((a) => a.listed).map((a) => `/help/${a.slug}`);
   return [...pages, ...help].map((path) => ({ url: `${ORIGIN}${path}` }));
 }
