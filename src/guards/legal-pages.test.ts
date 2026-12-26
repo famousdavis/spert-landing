@@ -89,7 +89,7 @@ describe('the Approval Kit page says what has changed since the kit was checked'
       'spertsuite.com and the apps count visits with Vercel Web Analytics, without cookies, as the Privacy Policy (section 2.8) describes.',
       'The apps no longer have a storage setting. Signed out, your work stays in your browser, unless you use Connect AI. Signed in, it is saved in your account.',
       'A Connect AI session now ends no later than 30 days after it starts, and SPERT® CFD offers Connect AI, read-only, from version 0.28.0.',
-      'New Terms of Service take effect on December 31, 2026. From then, where this kit quotes Section 5.4, the new Terms replace the quotation.',
+      'New Terms of Service and a new Privacy Policy take effect on December 31, 2026. From then, where this kit quotes either of them, the new text replaces the quotation.',
     ]) {
       expect(text).toContain(sentence);
     }

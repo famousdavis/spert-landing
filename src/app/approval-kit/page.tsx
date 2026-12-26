@@ -71,8 +71,8 @@ export default function ApprovalKitPage() {
               AI, read-only, from version 0.28.0.
             </li>
             <li>
-              New Terms of Service take effect on December 31, 2026. From then, where this kit quotes Section 5.4,
-              the new Terms replace the quotation.
+              New Terms of Service and a new Privacy Policy take effect on December 31, 2026. From then, where this
+              kit quotes either of them, the new text replaces the quotation.
             </li>
           </ul>
         </section>
