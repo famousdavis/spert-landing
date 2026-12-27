@@ -169,6 +169,12 @@ export const HELP_APPS: readonly HelpApp[] = [
           'What CFD is and how it turns your workflow’s daily item counts into a cumulative flow diagram and flow metrics such as WIP, throughput and lead time.',
         startHere: true,
       },
+      {
+        file: 'SPERT_CFD_Connect_AI_Guide.pdf',
+        title: 'Connect AI User Guide',
+        description:
+          'How to pair an AI assistant with a project so it can read your daily counts and flow metrics and explain them.',
+      },
     ],
   },
   {

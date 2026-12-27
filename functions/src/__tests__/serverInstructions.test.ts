@@ -114,9 +114,9 @@ function initialize(): Promise<Record<string, unknown>> {
 }
 
 describe("mcpSpertSuite initialize: Help Center instructions", () => {
-  it("reports server version 1.21.0", async () => {
+  it("reports server version 1.21.1", async () => {
     const result = await initialize();
-    expect(result.serverInfo).toEqual({name: "spert-suite", version: "1.21.0"});
+    expect(result.serverInfo).toEqual({name: "spert-suite", version: "1.21.1"});
   });
 
   // MCP 1.19.1 (landing 2.15.3): an assistant asked how to connect, or whose
@@ -136,6 +136,7 @@ describe("mcpSpertSuite initialize: Help Center instructions", () => {
       "https://spertsuite.com/help/storymap",
       "https://spertsuite.com/help/scheduler",
       "https://spertsuite.com/help/forecaster",
+      "https://spertsuite.com/help/cfd",
     ]) {
       expect(instructions).toContain(url);
     }
@@ -148,6 +149,7 @@ describe("mcpSpertSuite initialize: Help Center instructions", () => {
     const addresses = urls.map((u) => u.replace(/[.,]+$/, "")).sort();
     expect(addresses).toEqual([
       "https://spertsuite.com/help",
+      "https://spertsuite.com/help/cfd",
       "https://spertsuite.com/help/connect-ai",
       "https://spertsuite.com/help/forecaster",
       "https://spertsuite.com/help/scheduler",

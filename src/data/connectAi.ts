@@ -4,10 +4,11 @@
 
 /**
  * The Connect AI setup page (/help/connect-ai, 2.15.0): the one place that says
- * how to add the SPERT Suite MCP server to each AI assistant. The three apps'
- * Connect AI guides each carried their own copy of these steps until then.
+ * how to add the SPERT Suite MCP server to each AI assistant. Until then, the
+ * Connect AI guides of Story Map, Scheduler and Forecaster each carried their
+ * own copy of these steps.
  *
- * Guards: G13–G16 in src/guards/help-center.test.ts.
+ * Guards: G13–G19 in src/guards/help-center.test.ts.
  */
 
 /**

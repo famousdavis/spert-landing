@@ -155,8 +155,8 @@ describe("the page itself", () => {
     "SPERT® Suite MCP server " +
     "This address is for your AI assistant, not your browser. Add " +
     "https://mcp.spertsuite.com to your assistant, and it can work with " +
-    "SPERT® Story Map, SPERT® Scheduler and SPERT® Forecaster through " +
-    "Connect AI. " +
+    "SPERT® Story Map, SPERT® Scheduler, SPERT® Forecaster and SPERT® CFD " +
+    "through Connect AI. " +
     "The steps for each assistant are on the Help Center’s Connect AI " +
     "setup page.";
 
@@ -184,7 +184,7 @@ describe("the page itself", () => {
     const body = BROWSER_PAGE_HTML.slice(BROWSER_PAGE_HTML.indexOf("<body>"));
     const marks = body.match(/&#174;/g) ?? [];
     const raised = body.match(/<span class="m">&#174;<\/span>/g) ?? [];
-    expect(marks.length).toBe(4);
+    expect(marks.length).toBe(5);
     expect(raised.length).toBe(marks.length);
   });
 });

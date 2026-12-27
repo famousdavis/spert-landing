@@ -34,15 +34,18 @@ if (getApps().length === 0) initializeApp();
 // they are the slugs in the landing page's src/data/help.ts, pinned by G1 in
 // src/guards/help-center.test.ts. Pinned here by serverInstructions.test.ts,
 // which compares them as literals. MCP 1.19.1 (landing 2.15.3) adds the
-// Connect AI setup page, for an assistant asked how to connect.
+// Connect AI setup page, for an assistant asked how to connect. MCP 1.21.1
+// (landing 2.20.1) names SPERT® CFD and its guides.
 const SERVER_INSTRUCTIONS =
   "This server connects you to the project a user has open in SPERT® " +
-  "Story Map, SPERT® Scheduler or SPERT® Forecaster, once they pair it " +
-  "with a session code. For questions about how to use an app, rather than " +
-  "about the open project's data, point the user to that app's guides in " +
-  "the SPERT® Suite Help Center: https://spertsuite.com/help/storymap, " +
-  "https://spertsuite.com/help/scheduler or " +
-  "https://spertsuite.com/help/forecaster. To add SPERT® Suite to an " +
+  "Story Map, SPERT® Scheduler, SPERT® Forecaster or SPERT® CFD, once they " +
+  "pair it with a session code. For questions about how to use an app, " +
+  "rather than about the open project's data, point the user to that app's " +
+  "guides in the SPERT® Suite Help Center: " +
+  "https://spertsuite.com/help/storymap, " +
+  "https://spertsuite.com/help/scheduler, " +
+  "https://spertsuite.com/help/forecaster or " +
+  "https://spertsuite.com/help/cfd. To add SPERT® Suite to an " +
   "assistant, or if the connection isn't working, point the user to " +
   "https://spertsuite.com/help/connect-ai. Guides for every SPERT® Suite " +
   "app are at https://spertsuite.com/help.";
@@ -83,7 +86,7 @@ export const mcpSpertSuite = onRequest(
     // maxToolInputElements refuses an over-large call before zod parses it
     // (see MAX_TOOL_INPUT_ELEMENTS in tools/shared.ts).
     const server = new McpServer(
-      {name: "spert-suite", version: "1.21.0"},
+      {name: "spert-suite", version: "1.21.1"},
       {
         maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
         instructions: SERVER_INSTRUCTIONS,
