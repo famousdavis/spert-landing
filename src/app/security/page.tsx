@@ -159,6 +159,12 @@ export default function SecurityPage() {
             Map, changing it, for up to seven days after its last use.
           </li>
           <li>
+            <strong className={LEAD_CLASS}>Disconnecting.</strong>{' '}
+            Until December 22, in a rare case, Disconnect in SPERT&reg; Story Map did not end the
+            connection, although it looked as if it had. The assistant could keep its access until
+            the connection expired.
+          </li>
+          <li>
             <strong className={LEAD_CLASS}>Changing projects.</strong>{' '}
             Until December 22, SPERT&reg; Scheduler could leave the connection to an earlier project
             running. Until November 13, SPERT&reg; Story Map could apply an assistant&rsquo;s change
