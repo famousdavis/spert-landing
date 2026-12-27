@@ -131,6 +131,17 @@ describe('the Security page states its reviews and advisories word for word', ()
     );
   });
 
+  /**
+   * The compiler drops a plain space after a closing tag when the text that follows holds an entity and runs over
+   * several lines: the built page then reads "Signing out.Until". The source looks right, so only {' '} is allowed.
+   */
+  it('writes the space after bold words as {\' \'}', () => {
+    const source = readFileSync(join(process.cwd(), 'src', 'app', 'security', 'page.tsx'), 'utf-8');
+    const after = [...source.matchAll(/<\/strong>(.{0,5})/g)].map((m) => m[1]);
+    expect(after).toHaveLength(12);
+    expect(after.filter((s) => s !== "{' '}")).toEqual([]);
+  });
+
   /** People link to an advisory by its id. */
   it('keeps each advisory’s address', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'app', 'security', 'page.tsx'), 'utf-8');

@@ -116,13 +116,14 @@ export default function SecurityPage() {
         </p>
         <ul className={`mt-2 ${LIST_CLASS}`}>
           <li>
-            <strong className={LEAD_CLASS}>December 21 to 23, 2026:</strong> the Connect AI server,
-            the relay&rsquo;s access rules, and the Connect AI code in SPERT&reg; Scheduler,
-            SPERT&reg; Story Map, SPERT&reg; Forecaster and SPERT&reg; CFD.
+            <strong className={LEAD_CLASS}>December 21 to 23, 2026:</strong>{' '}
+            the Connect AI server, the relay&rsquo;s access rules, and the Connect AI code in
+            SPERT&reg; Scheduler, SPERT&reg; Story Map, SPERT&reg; Forecaster and SPERT&reg; CFD.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>October 24 and 25, 2026:</strong> the shared
-            database&rsquo;s access rules, the server functions, and the code of all seven apps.
+            <strong className={LEAD_CLASS}>October 24 and 25, 2026:</strong>{' '}
+            the shared database&rsquo;s access rules, the server functions, and the code of all
+            seven apps.
           </li>
         </ul>
 
@@ -152,29 +153,30 @@ export default function SecurityPage() {
         </p>
         <ul className={`mt-2 ${LIST_CLASS}`}>
           <li>
-            <strong className={LEAD_CLASS}>Signing out.</strong> Until December 24, signing out did
-            not always end the connection. The assistant could keep reading the connected project
-            and, in SPERT&reg; Scheduler and SPERT&reg; Story Map, changing it, for up to seven days
-            after its last use.
+            <strong className={LEAD_CLASS}>Signing out.</strong>{' '}
+            Until December 24, signing out did not always end the connection. The assistant could
+            keep reading the connected project and, in SPERT&reg; Scheduler and SPERT&reg; Story
+            Map, changing it, for up to seven days after its last use.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>Changing projects.</strong> Until December 22, SPERT&reg;
-            Scheduler could leave the connection to an earlier project running. Until November 13,
-            SPERT&reg; Story Map could apply an assistant&rsquo;s change to a different product.
+            <strong className={LEAD_CLASS}>Changing projects.</strong>{' '}
+            Until December 22, SPERT&reg; Scheduler could leave the connection to an earlier project
+            running. Until November 13, SPERT&reg; Story Map could apply an assistant&rsquo;s change
+            to a different product.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>Shared connections.</strong> Until December 22, someone
-            who had a connection&rsquo;s identifier, or who saw a pairing code in time, could use
-            that connection too.
+            <strong className={LEAD_CLASS}>Shared connections.</strong>{' '}
+            Until December 22, someone who had a connection&rsquo;s identifier, or who saw a pairing
+            code in time, could use that connection too.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>Read Mode in SPERT&reg; Forecaster.</strong> Until
-            December 21, someone who had a connection&rsquo;s identifier could cause the open project
-            to be uploaded although Read Mode was off.
+            <strong className={LEAD_CLASS}>Read Mode in SPERT&reg; Forecaster.</strong>{' '}
+            Until December 21, someone who had a connection&rsquo;s identifier could cause the open
+            project to be uploaded although Read Mode was off.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>Pairing codes.</strong> Until October 24, the codes were
-            short enough to guess with many attempts.
+            <strong className={LEAD_CLASS}>Pairing codes.</strong>{' '}
+            Until October 24, the codes were short enough to guess with many attempts.
           </li>
         </ul>
         <p className={`mt-3 ${TEXT_CLASS}`}>
@@ -191,27 +193,30 @@ export default function SecurityPage() {
         </p>
         <ul className={`mt-2 ${LIST_CLASS}`}>
           <li>
-            <strong className={LEAD_CLASS}>Contact details.</strong> Until December 3, a person
-            signed in to a SPERT&reg; app could look up other users&rsquo; names, email addresses and
-            profile-photo links.
+            <strong className={LEAD_CLASS}>Contact details.</strong>{' '}
+            Until December 3, a person signed in to a SPERT&reg; app could look up other
+            users&rsquo; names, email addresses and profile-photo links.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>Sharing with the wrong person.</strong> Until October 24,
-            someone could claim another person&rsquo;s email address in their profile and receive a
-            project meant for that person.
+            <strong className={LEAD_CLASS}>Sharing with the wrong person.</strong>{' '}
+            Until October 24, someone could claim another person&rsquo;s email address in their
+            profile and receive a project meant for that person.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>Unwanted projects.</strong> Until December 5, a signed-in
-            person could put a project on another user&rsquo;s project list without an invitation.
+            <strong className={LEAD_CLASS}>Unwanted projects.</strong>{' '}
+            Until December 5, a signed-in person could put a project on another user&rsquo;s project
+            list without an invitation.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>Removed members.</strong> Until December 5, a person
-            removed from a shared project could, in rare cases, be put back by a later save.
+            <strong className={LEAD_CLASS}>Removed members.</strong>{' '}
+            Until December 5, a person removed from a shared project could, in rare cases, be put
+            back by a later save.
           </li>
           <li>
-            <strong className={LEAD_CLASS}>Projects that stopped an app.</strong> Until October 29, a
-            shared project could hold content that kept an app from opening for its other members. In
-            SPERT&reg; Forecaster, it could also add sprints to another project.
+            <strong className={LEAD_CLASS}>Projects that stopped an app.</strong>{' '}
+            Until October 29, a shared project could hold content that kept an app from opening for
+            its other members. In SPERT&reg; Forecaster, it could also add sprints to another
+            project.
           </li>
         </ul>
         <p className={`mt-3 ${TEXT_CLASS}`}>
