@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.22.0',
+    date: 'December 28, 2026',
+    sections: [
+      {
+        heading: 'Cloud Storage',
+        items: [
+          'When a GanttApp™ project is deleted from your account, the server now also deletes its releases and saved snapshots.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.21.2',
     date: 'December 27, 2026',
     sections: [
