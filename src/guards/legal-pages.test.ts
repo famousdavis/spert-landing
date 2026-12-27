@@ -188,6 +188,10 @@ describe('How the apps are tested', () => {
 describe('the Approval Kit page', () => {
   const text = pageText('approval-kit');
 
+  it('names the Approval Guide as its document is named', () => {
+    expect(text).toContain('Project managers: read the Approval Guide first.');
+  });
+
   /** The notice corrected edition 2.3.1. Edition 3.0.0 has a What Changed document instead. */
   it('no longer lists changes since the edition', () => {
     expect(text).toContain('If you used an earlier edition: read What Changed.');

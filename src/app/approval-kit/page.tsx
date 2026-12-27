@@ -50,8 +50,8 @@ export default function ApprovalKitPage() {
             <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
               Project managers:
             </strong>{' '}
-            read the Guide first. It explains the approval process and gives the smallest set of
-            documents for each kind of request.
+            read the Approval Guide first. It explains the approval process and gives the smallest
+            set of documents for each kind of request.
           </li>
           <li>
             <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Reviewers:</strong>{' '}
