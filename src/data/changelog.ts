@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.21.1',
+    date: 'December 27, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'The Connect AI security advisory now also names a fixed problem with Disconnect in SPERT® Story Map.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.21.0',
     date: 'December 27, 2026',
     sections: [

@@ -107,6 +107,7 @@ describe('the Security page states its reviews and advisories word for word', ()
         CONNECT_AI,
         'These problems concerned people who connected an AI assistant to SPERT® Scheduler, SPERT® Story Map or SPERT® Forecaster. All of them are fixed.',
         'Signing out. Until December 24, signing out did not always end the connection. The assistant could keep reading the connected project and, in SPERT® Scheduler and SPERT® Story Map, changing it, for up to seven days after its last use.',
+        'Disconnecting. Until December 22, in a rare case, Disconnect in SPERT® Story Map did not end the connection, although it looked as if it had. The assistant could keep its access until the connection expired.',
         'Changing projects. Until December 22, SPERT® Scheduler could leave the connection to an earlier project running. Until November 13, SPERT® Story Map could apply an assistant’s change to a different product.',
         'Shared connections. Until December 22, someone who had a connection’s identifier, or who saw a pairing code in time, could use that connection too.',
         'Read Mode in SPERT® Forecaster. Until December 21, someone who had a connection’s identifier could cause the open project to be uploaded although Read Mode was off.',
@@ -138,7 +139,7 @@ describe('the Security page states its reviews and advisories word for word', ()
   it('writes the space after bold words as {\' \'}', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'app', 'security', 'page.tsx'), 'utf-8');
     const after = [...source.matchAll(/<\/strong>(.{0,5})/g)].map((m) => m[1]);
-    expect(after).toHaveLength(12);
+    expect(after).toHaveLength(13);
     expect(after.filter((s) => s !== "{' '}")).toEqual([]);
   });
 
