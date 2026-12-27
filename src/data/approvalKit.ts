@@ -18,7 +18,7 @@ export interface KitDocument {
   name: string;
   /** Verbatim from the CONTENTS section of the kit's README.txt. */
   description: string;
-  /** Who the document is for (the kit build's metadata, as the Guide lists it). */
+  /** Who the document is for (the kit build's metadata). */
   audience: string;
   /** "template" when the file name contains "Template" (README.txt). */
   use: 'template' | 'forward' | 'read';
@@ -27,7 +27,7 @@ export interface KitDocument {
 
 export interface ApprovalKit {
   version: string;
-  /** The date the kit's content was reviewed, as printed under each document's title. */
+  /** The date the kit's facts were checked, as printed under each document's title. */
   reviewed: string;
   /** Earlier versions, still served from their own folders; never removed. */
   earlier: readonly string[];
@@ -36,13 +36,13 @@ export interface ApprovalKit {
 }
 
 export const APPROVAL_KIT: ApprovalKit = {
-  version: '2.3.1',
-  reviewed: '2026-11-29',
-  earlier: ['1.0.0', '2.0.0', '2.0.1', '2.0.2', '2.1.0', '2.2.0', '2.3.0'],
+  version: '3.0.0',
+  reviewed: 'December 26, 2026',
+  earlier: ['1.0.0', '2.0.0', '2.0.1', '2.0.2', '2.1.0', '2.2.0', '2.3.0', '2.3.1'],
   zip: {
-    file: 'SPERT-Suite-Approval-Kit-v2.3.1.zip',
-    bytes: 9388664,
-    sha256: '917748b4156abd64f249f21115edd69204c5fd1d54752c379eba7c29b9b0d5cc',
+    file: 'SPERT-Suite-Approval-Kit-v3.0.0.zip',
+    bytes: 10488671,
+    sha256: '1ab4106b94aaa9763a75d7b87d9677f43e7b016303c974ad41fce906560f662b',
   },
   /** In the order of the README's CONTENTS. */
   documents: [
@@ -50,19 +50,19 @@ export const APPROVAL_KIT: ApprovalKit = {
       file: 'SPERT-Approval-Kit_Reviewer-Summary',
       name: 'Reviewer Summary',
       description:
-        'A short overview for reviewers: what SPERT® Suite is, the three tiers, key facts and gaps, and where to read more',
+        'A short overview for reviewers: what SPERT® Suite is, the three ways to use it, key facts and gaps, and where to read more',
       audience: 'Every reviewer, as the first thing you send',
       use: 'forward',
       pages: 3,
     },
     {
       file: 'SPERT-Approval-Kit_Guide',
-      name: 'Guide',
+      name: 'Approval Guide',
       description:
         'How a project manager runs an approval process: the smallest set of documents for each request, who to engage and in what order, and how to answer each reviewer',
       audience: 'You, the project manager',
       use: 'read',
-      pages: 10,
+      pages: 11,
     },
     {
       file: 'SPERT-Approval-Kit_Template-Approval-Pathway-Checklist',
@@ -71,7 +71,7 @@ export const APPROVAL_KIT: ApprovalKit = {
         'Fill-in template: every approval step, the decision for each app and feature, its conditions, and the exit tasks',
       audience: 'You and your sponsor',
       use: 'template',
-      pages: 6,
+      pages: 9,
     },
     {
       file: 'SPERT-Approval-Kit_Template-Value-Brief',
@@ -80,7 +80,7 @@ export const APPROVAL_KIT: ApprovalKit = {
         'Short fill-in template: the problem, the pilot, fit with existing tools, costs, measurable success criteria, risks and exit',
       audience: 'Your sponsor, manager, procurement',
       use: 'template',
-      pages: 3,
+      pages: 2,
     },
     {
       file: 'SPERT-Approval-Kit_Template-Information-Security-Profile',
@@ -89,13 +89,13 @@ export const APPROVAL_KIT: ApprovalKit = {
         'Fill-in template: controls, gaps, risk decisions by owner and date, and attestation by app and feature, for information security and privacy reviewers',
       audience: 'Information security, privacy',
       use: 'template',
-      pages: 16,
+      pages: 19,
     },
     {
       file: 'SPERT-Approval-Kit_Template-Data-Flow-Diagram',
       name: 'Data Flow Diagram',
       description:
-        "Fill-in template: data flows per tier, Connect AI snapshot contents and sessions, an endpoint matrix, and the organization's own controls",
+        "Fill-in template: data flows signed out, signed in and with Connect AI, the hosts used, and the organization's own controls",
       audience: 'Architecture, information security, AI governance',
       use: 'template',
       pages: 11,
@@ -107,7 +107,7 @@ export const APPROVAL_KIT: ApprovalKit = {
         'Fill-in template: short, sourced answers to the questions each reviewer asks',
       audience: 'All reviewers',
       use: 'template',
-      pages: 7,
+      pages: 5,
     },
     {
       file: 'SPERT-Approval-Kit_Architecture-Overview',
@@ -116,43 +116,52 @@ export const APPROVAL_KIT: ApprovalKit = {
         'Components, data flows, trust boundaries and controls for architecture, security and privacy reviewers',
       audience: 'Architecture, information security, privacy',
       use: 'forward',
-      pages: 14,
+      pages: 11,
     },
     {
       file: 'SPERT-Approval-Kit_Connect-AI-Data-Explainer',
       name: 'Connect AI Data Explainer',
       description:
-        'What Connect AI sends and to whom, what the AI can change, and how long data is kept, for all three apps that offer it',
+        'What Connect AI sends and to whom, what the AI can change, and how long data is kept, for the four apps that offer it',
       audience: 'Information security, privacy and AI governance',
       use: 'forward',
       pages: 8,
     },
     {
-      file: 'SPERT-Approval-Kit_Scheduler-Security-Questionnaire-Answers',
-      name: 'Scheduler Security Questionnaire Answers',
+      file: 'SPERT-Approval-Kit_Security-Questionnaire-Answers',
+      name: 'Security Questionnaire Answers',
       description:
-        'Draft answers to common vendor security questionnaire topics for SPERT® Scheduler, each with its control status and evidence',
+        'Answers to common vendor security questionnaire topics for all six apps, with a table of differences by app, each answer with its control status and evidence',
       audience: 'Information security',
       use: 'forward',
-      pages: 16,
+      pages: 19,
     },
     {
       file: 'SPERT-Approval-Kit_App-and-Feature-Reference',
       name: 'App and Feature Reference',
       description:
-        'The six apps, how each stores data and what sign-out does, export formats, headers, and every Connect AI tool',
+        'The six apps, how work is stored, export formats and limits, and every Connect AI tool',
       audience: 'Enterprise architecture, information security, and the project manager',
       use: 'forward',
-      pages: 7,
+      pages: 6,
     },
     {
       file: 'SPERT-Approval-Kit_Evidence-Register',
       name: 'Evidence Register',
       description:
-        'The facts register behind the kit: each product fact with its scope, source, revision, kind of evidence and verification date',
+        'The facts behind the kit: each product fact with its scope, source, version, kind of evidence and date, and the exact version of each app',
       audience: 'Any reviewer who wants to check a claim',
       use: 'forward',
-      pages: 31,
+      pages: 34,
+    },
+    {
+      file: 'SPERT-Approval-Kit_What-Changed',
+      name: 'What Changed',
+      description:
+        'What is different from the earlier editions: new names, changes in the product and the legal documents, and what to look at again if you approved one',
+      audience: 'Anyone who used or approved an earlier edition',
+      use: 'forward',
+      pages: 2,
     },
   ],
 };
