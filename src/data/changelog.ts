@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.21.2',
+    date: 'December 27, 2026',
+    sections: [
+      {
+        heading: 'Connect AI',
+        items: [
+          'An assistant that explains SPERT® CFD’s “Flow is not steady” warning now says that it depends on the flow staying uneven, as SPERT® CFD v0.28.1 does.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.21.1',
     date: 'December 27, 2026',
     sections: [

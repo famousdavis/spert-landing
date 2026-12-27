@@ -86,7 +86,7 @@ export const mcpSpertSuite = onRequest(
     // maxToolInputElements refuses an over-large call before zod parses it
     // (see MAX_TOOL_INPUT_ELEMENTS in tools/shared.ts).
     const server = new McpServer(
-      {name: "spert-suite", version: "1.21.1"},
+      {name: "spert-suite", version: "1.21.2"},
       {
         maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
         instructions: SERVER_INSTRUCTIONS,

@@ -483,11 +483,11 @@ const METHOD_TOPICS = {
     "when the two differ by more than 20% of the larger one and the gap in " +
     "items is wider than chance usually explains (more than 2 times the " +
     "square root of their sum). When nothing finished, it does not compare " +
-    "them, because the times show —. When work starts, or requests arrive, " +
-    "faster than they finish, that time understates how long new items will " +
-    "take. When they finish faster, it overstates it. The same warning also " +
-    "appears when the total across all states went down: items were removed " +
-    "without being done, so Arrival Rate shows 0. " +
+    "them, because the times show —. If work keeps starting, or requests " +
+    "keep arriving, faster than they finish, that time understates how long " +
+    "new items will take. If they keep finishing faster, it overstates it. " +
+    "The same warning also appears when the total across all states went " +
+    "down: items were removed without being done, so Arrival Rate shows 0. " +
     "\"Done count went down\": Done fell between two rows of the period. " +
     "Done must be cumulative, so the rates and times may be wrong. If the " +
     "last Done count is too low, Throughput is too low and both times are " +

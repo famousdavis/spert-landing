@@ -1087,8 +1087,10 @@ describe("cfd_explain_method", () => {
       "not measured times of items"]],
     ["periods", ["counts back from the latest row, not from today",
       "WIP is the period's average"]],
-    ["warnings", ["Flow is not steady", "Done count went down", "understates",
-      "overstates"]],
+    ["warnings", ["Flow is not steady", "Done count went down",
+      "If work keeps starting, or requests keep arriving, faster than they " +
+      "finish, that time understates how long new items will take. If they " +
+      "keep finishing faster, it overstates it."]],
     ["csv_import", [
       "Date", "named exactly as in the project", "State names must be unique",
       "YYYY-MM-DD", "the last row wins, without a warning",
