@@ -48,6 +48,100 @@ describe('the Security page holds the rules the Terms of Service point to', () =
   });
 });
 
+/**
+ * What the Security page tells users about past problems and past reviews (2.21.0). The owner approved these words.
+ * Each part is compared whole, from its heading to the next one, so an added sentence fails as well as a changed one.
+ */
+describe('the Security page states its reviews and advisories word for word', () => {
+  const text = pageText('security');
+
+  /** The text from one heading up to the next. Each heading must appear exactly once. */
+  function part(heading: string, next: string): string {
+    for (const h of [heading, next]) {
+      expect(text.split(h).length - 1, `times "${h}" appears on the page`).toBe(1);
+    }
+    return text.slice(text.indexOf(heading), text.indexOf(next)).trim();
+  }
+
+  const REVIEWS = 'Security reviews';
+  const ADVISORIES = 'Security advisories';
+  const EXPORT = 'MyScrumBudget™: exporting one project, fixed December 26, 2026';
+  const CONNECT_AI = 'Connect AI, fixed between October 24 and December 24, 2026';
+  const ACCOUNTS = 'Accounts and shared projects, fixed between October 24 and December 5, 2026';
+  const SCOPE = 'Scope and rules for testing';
+
+  it('promises an advisory for a fixed security issue', () => {
+    expect(text).toContain(
+      'When a fixed security issue could have affected users’ data, we publish a short security advisory after the fix is deployed.',
+    );
+  });
+
+  it('lists the security reviews', () => {
+    expect(part(REVIEWS, ADVISORIES)).toBe(
+      [
+        REVIEWS,
+        'The operator reviews its own code for security, with the help of AI models, and plans a review at least once a quarter. This is an intention, not a commitment. These are self-reviews. No independent party has audited or penetration-tested SPERT® Suite.',
+        'December 21 to 23, 2026: the Connect AI server, the relay’s access rules, and the Connect AI code in SPERT® Scheduler, SPERT® Story Map, SPERT® Forecaster and SPERT® CFD.',
+        'October 24 and 25, 2026: the shared database’s access rules, the server functions, and the code of all seven apps.',
+      ].join(' '),
+    );
+  });
+
+  it('puts the newest advisory first', () => {
+    expect(part(ADVISORIES, EXPORT)).toBe(ADVISORIES);
+  });
+
+  it('has the advisory about exporting one project', () => {
+    expect(part(EXPORT, CONNECT_AI)).toBe(
+      [
+        EXPORT,
+        'Before version 0.50.3, a file exported for one project also held your whole team pool, with everyone’s name and role, and all your labor rates. If someone you shared a project with exported it, the file held your labor rates too. Now the file holds only the people and rates used on that project. Export All still includes everything.',
+        'If you gave someone a file exported for one project, it may hold names and rates you didn’t mean to share.',
+      ].join(' '),
+    );
+  });
+
+  it('has the advisory about Connect AI', () => {
+    expect(part(CONNECT_AI, ACCOUNTS)).toBe(
+      [
+        CONNECT_AI,
+        'These problems concerned people who connected an AI assistant to SPERT® Scheduler, SPERT® Story Map or SPERT® Forecaster. All of them are fixed.',
+        'Signing out. Until December 24, signing out did not always end the connection. The assistant could keep reading the connected project and, in SPERT® Scheduler and SPERT® Story Map, changing it, for up to seven days after its last use.',
+        'Changing projects. Until December 22, SPERT® Scheduler could leave the connection to an earlier project running. Until November 13, SPERT® Story Map could apply an assistant’s change to a different product.',
+        'Shared connections. Until December 22, someone who had a connection’s identifier, or who saw a pairing code in time, could use that connection too.',
+        'Read Mode in SPERT® Forecaster. Until December 21, someone who had a connection’s identifier could cause the open project to be uploaded although Read Mode was off.',
+        'Pairing codes. Until October 24, the codes were short enough to guess with many attempts.',
+        'We know of no one outside our own testing who used Connect AI during that time. If you did, disconnect your assistant and connect it again with a new code. You don’t need to do anything else.',
+      ].join(' '),
+    );
+  });
+
+  it('has the advisory about accounts and shared projects', () => {
+    expect(part(ACCOUNTS, SCOPE)).toBe(
+      [
+        ACCOUNTS,
+        'These problems concerned people who sign in to a SPERT® app. All of them are fixed.',
+        'Contact details. Until December 3, a person signed in to a SPERT® app could look up other users’ names, email addresses and profile-photo links.',
+        'Sharing with the wrong person. Until October 24, someone could claim another person’s email address in their profile and receive a project meant for that person.',
+        'Unwanted projects. Until December 5, a signed-in person could put a project on another user’s project list without an invitation.',
+        'Removed members. Until December 5, a person removed from a shared project could, in rare cases, be put back by a later save.',
+        'Projects that stopped an app. Until October 29, a shared project could hold content that kept an app from opening for its other members. In SPERT® Forecaster, it could also add sprints to another project.',
+        'We have had no report that anyone did any of this, but we can’t rule it out. If you own shared projects, check who is on each member list. You don’t need to do anything else.',
+      ].join(' '),
+    );
+  });
+
+  /** People link to an advisory by its id. */
+  it('keeps each advisory’s address', () => {
+    const source = readFileSync(join(process.cwd(), 'src', 'app', 'security', 'page.tsx'), 'utf-8');
+    expect([...source.matchAll(/<h4 id="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      'advisory-myscrumbudget-export',
+      'advisory-connect-ai',
+      'advisory-accounts-shared-projects',
+    ]);
+  });
+});
+
 describe('How the apps are tested', () => {
   const text = pageText('how-the-apps-are-tested');
 
@@ -80,19 +174,13 @@ describe('How the apps are tested', () => {
   });
 });
 
-describe('the Approval Kit page says what has changed since the kit was checked', () => {
+describe('the Approval Kit page', () => {
   const text = pageText('approval-kit');
 
-  it('has the notice, word for word', () => {
-    for (const sentence of [
-      'The facts in this edition were checked on November 29, 2026. Since then:',
-      'spertsuite.com and the apps count visits with Vercel Web Analytics, without cookies, as the Privacy Policy (section 2.8) describes.',
-      'The apps no longer have a storage setting. Signed out, your work stays in your browser, unless you use Connect AI. Signed in, it is saved in your account.',
-      'A Connect AI session now ends no later than 30 days after it starts, and SPERT® CFD offers Connect AI, read-only, from version 0.28.0.',
-      'New Terms of Service and a new Privacy Policy take effect on December 31, 2026. From then, where this kit quotes either of them, the new text replaces the quotation.',
-    ]) {
-      expect(text).toContain(sentence);
-    }
+  /** The notice corrected edition 2.3.1. Edition 3.0.0 has a What Changed document instead. */
+  it('no longer lists changes since the edition', () => {
+    expect(text).toContain('If you used an earlier edition: read What Changed.');
+    expect(text).not.toContain('Changes since this edition');
   });
 
   /** A version number here goes stale the day the next edition is published. */

@@ -44,39 +44,6 @@ export default function ApprovalKitPage() {
           compliance or security advice.
         </p>
 
-        {/* What has changed since the kit's facts were checked. It names no Privacy Policy version, so a new
-            edition does not make it stale. Pinned in src/guards/legal-pages.test.ts. Remove it when the next
-            kit edition is published. */}
-        <section
-          aria-labelledby="kit-notice"
-          className="mt-6 rounded-lg border border-zinc-300 bg-zinc-50 p-4 dark:border-zinc-600 dark:bg-zinc-900"
-        >
-          <h3 id="kit-notice" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            Changes since this edition
-          </h3>
-          <p className={`mt-2 ${TEXT_CLASS}`}>
-            The facts in this edition were checked on November 29, 2026. Since then:
-          </p>
-          <ul className={`mt-2 ${LIST_CLASS}`}>
-            <li>
-              spertsuite.com and the apps count visits with Vercel Web Analytics, without cookies, as the Privacy
-              Policy (section 2.8) describes.
-            </li>
-            <li>
-              The apps no longer have a storage setting. Signed out, your work stays in your browser, unless you
-              use Connect AI. Signed in, it is saved in your account.
-            </li>
-            <li>
-              A Connect AI session now ends no later than 30 days after it starts, and SPERT&reg; CFD offers Connect
-              AI, read-only, from version 0.28.0.
-            </li>
-            <li>
-              New Terms of Service and a new Privacy Policy take effect on December 31, 2026. From then, where this
-              kit quotes either of them, the new text replaces the quotation.
-            </li>
-          </ul>
-        </section>
-
         <h3 className={SECTION_HEADING_CLASS}>Start here</h3>
         <ul className={LIST_CLASS}>
           <li>
@@ -89,6 +56,12 @@ export default function ApprovalKitPage() {
           <li>
             <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Reviewers:</strong>{' '}
             start with the short Reviewer Summary, which points to the rest.
+          </li>
+          <li>
+            <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
+              If you used an earlier edition:
+            </strong>{' '}
+            read What Changed.
           </li>
         </ul>
         <p className={`mt-3 ${TEXT_CLASS}`}>
@@ -176,7 +149,7 @@ export default function ApprovalKitPage() {
 
         <h3 className={SECTION_HEADING_CLASS}>Version and contact</h3>
         <p className={TEXT_CLASS}>
-          Approval Kit v{APPROVAL_KIT.version} &middot; content reviewed {APPROVAL_KIT.reviewed}
+          Approval Kit v{APPROVAL_KIT.version} &middot; facts checked {APPROVAL_KIT.reviewed}
         </p>
         <p className={`mt-3 ${TEXT_CLASS}`}>
           Earlier versions stay at their own addresses, so links in documents already sent keep

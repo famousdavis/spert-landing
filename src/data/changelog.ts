@@ -13,6 +13,25 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.21.0',
+    date: 'December 27, 2026',
+    sections: [
+      {
+        heading: 'Approval Kit',
+        items: [
+          'Published Approval Kit 3.0.0. It covers the current apps, Connect AI in four apps, and the legal documents that take effect on December 31, 2026. A new document, What Changed, tells readers of earlier editions what is different.',
+        ],
+      },
+      {
+        heading: 'Security',
+        items: [
+          'The Security page now lists our security reviews, with their dates.',
+          'The Security page now has three security advisories about problems that are already fixed: accounts and shared projects, Connect AI, and exporting one project from MyScrumBudget™.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.20.1',
     date: 'December 27, 2026',
     sections: [

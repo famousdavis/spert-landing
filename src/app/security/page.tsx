@@ -12,6 +12,12 @@ export const metadata: Metadata = {
   title: 'Security | SPERT® Suite',
 };
 
+/** The bold words that open a list item. */
+const LEAD_CLASS = 'font-semibold text-zinc-800 dark:text-zinc-200';
+
+const ADVISORY_HEADING_CLASS =
+  'mb-1 scroll-mt-6 text-base font-semibold text-zinc-900 dark:text-zinc-100';
+
 /** Each repository has GitHub's private vulnerability reporting enabled. */
 const REPOSITORIES = [
   { app: 'spertsuite.com and the Connect AI server', repo: 'famousdavis/spert-landing' },
@@ -93,12 +99,125 @@ export default function SecurityPage() {
             We will keep you informed while we investigate and fix it, and credit you if you wish.
           </li>
           <li>
-            When a fixed issue could have affected users&rsquo; data, we publish a short security
-            advisory after the fix is deployed.
+            When a fixed security issue could have affected users&rsquo; data, we publish a short
+            security advisory after the fix is deployed.
           </li>
         </ul>
         <p className={`mt-3 ${TEXT_CLASS}`}>
           The SPERT&reg; Suite does not run a paid bug bounty.
+        </p>
+
+        {/* The words of the next two sections are pinned in src/guards/legal-pages.test.ts. */}
+        <h3 className={SECTION_HEADING_CLASS}>Security reviews</h3>
+        <p className={TEXT_CLASS}>
+          The operator reviews its own code for security, with the help of AI models, and plans a
+          review at least once a quarter. This is an intention, not a commitment. These are
+          self-reviews. No independent party has audited or penetration-tested SPERT&reg; Suite.
+        </p>
+        <ul className={`mt-2 ${LIST_CLASS}`}>
+          <li>
+            <strong className={LEAD_CLASS}>December 21 to 23, 2026:</strong> the Connect AI server,
+            the relay&rsquo;s access rules, and the Connect AI code in SPERT&reg; Scheduler,
+            SPERT&reg; Story Map, SPERT&reg; Forecaster and SPERT&reg; CFD.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>October 24 and 25, 2026:</strong> the shared
+            database&rsquo;s access rules, the server functions, and the code of all seven apps.
+          </li>
+        </ul>
+
+        {/* Newest first. An advisory's id is its public address: never change one. */}
+        <h3 className={SECTION_HEADING_CLASS}>Security advisories</h3>
+
+        <h4 id="advisory-myscrumbudget-export" className={ADVISORY_HEADING_CLASS}>
+          MyScrumBudget™: exporting one project, fixed December 26, 2026
+        </h4>
+        <p className={TEXT_CLASS}>
+          Before version 0.50.3, a file exported for one project also held your whole team pool,
+          with everyone&rsquo;s name and role, and all your labor rates. If someone you shared a
+          project with exported it, the file held your labor rates too. Now the file holds only the
+          people and rates used on that project. Export All still includes everything.
+        </p>
+        <p className={`mt-3 ${TEXT_CLASS}`}>
+          If you gave someone a file exported for one project, it may hold names and rates you
+          didn&rsquo;t mean to share.
+        </p>
+
+        <h4 id="advisory-connect-ai" className={`mt-6 ${ADVISORY_HEADING_CLASS}`}>
+          Connect AI, fixed between October 24 and December 24, 2026
+        </h4>
+        <p className={TEXT_CLASS}>
+          These problems concerned people who connected an AI assistant to SPERT&reg; Scheduler,
+          SPERT&reg; Story Map or SPERT&reg; Forecaster. All of them are fixed.
+        </p>
+        <ul className={`mt-2 ${LIST_CLASS}`}>
+          <li>
+            <strong className={LEAD_CLASS}>Signing out.</strong> Until December 24, signing out did
+            not always end the connection. The assistant could keep reading the connected project
+            and, in SPERT&reg; Scheduler and SPERT&reg; Story Map, changing it, for up to seven days
+            after its last use.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Changing projects.</strong> Until December 22, SPERT&reg;
+            Scheduler could leave the connection to an earlier project running. Until November 13,
+            SPERT&reg; Story Map could apply an assistant&rsquo;s change to a different product.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Shared connections.</strong> Until December 22, someone
+            who had a connection&rsquo;s identifier, or who saw a pairing code in time, could use
+            that connection too.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Read Mode in SPERT&reg; Forecaster.</strong> Until
+            December 21, someone who had a connection&rsquo;s identifier could cause the open project
+            to be uploaded although Read Mode was off.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Pairing codes.</strong> Until October 24, the codes were
+            short enough to guess with many attempts.
+          </li>
+        </ul>
+        <p className={`mt-3 ${TEXT_CLASS}`}>
+          We know of no one outside our own testing who used Connect AI during that time. If you
+          did, disconnect your assistant and connect it again with a new code. You don&rsquo;t need
+          to do anything else.
+        </p>
+
+        <h4 id="advisory-accounts-shared-projects" className={`mt-6 ${ADVISORY_HEADING_CLASS}`}>
+          Accounts and shared projects, fixed between October 24 and December 5, 2026
+        </h4>
+        <p className={TEXT_CLASS}>
+          These problems concerned people who sign in to a SPERT&reg; app. All of them are fixed.
+        </p>
+        <ul className={`mt-2 ${LIST_CLASS}`}>
+          <li>
+            <strong className={LEAD_CLASS}>Contact details.</strong> Until December 3, a person
+            signed in to a SPERT&reg; app could look up other users&rsquo; names, email addresses and
+            profile-photo links.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Sharing with the wrong person.</strong> Until October 24,
+            someone could claim another person&rsquo;s email address in their profile and receive a
+            project meant for that person.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Unwanted projects.</strong> Until December 5, a signed-in
+            person could put a project on another user&rsquo;s project list without an invitation.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Removed members.</strong> Until December 5, a person
+            removed from a shared project could, in rare cases, be put back by a later save.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Projects that stopped an app.</strong> Until October 29, a
+            shared project could hold content that kept an app from opening for its other members. In
+            SPERT&reg; Forecaster, it could also add sprints to another project.
+          </li>
+        </ul>
+        <p className={`mt-3 ${TEXT_CLASS}`}>
+          We have had no report that anyone did any of this, but we can&rsquo;t rule it out. If you
+          own shared projects, check who is on each member list. You don&rsquo;t need to do anything
+          else.
         </p>
 
         {/* Terms of Service §4 bans security testing except as "the rules published at
