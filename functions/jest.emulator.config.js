@@ -9,4 +9,6 @@ module.exports = {
   testEnvironment: "node",
   testMatch: ["**/emulator-tests/**/*.test.ts"],
   testTimeout: 30_000,
+  // One file at a time: they all share one emulator.
+  maxWorkers: 1,
 };

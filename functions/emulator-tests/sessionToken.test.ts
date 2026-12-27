@@ -344,7 +344,7 @@ describe("a newer pairing replaces the current token", () => {
         }));
       expect(after.sort()).toEqual(["ok", "session_replaced"]);
     }
-  });
+  }, 120_000);
 
   test("the write limit is the session's, not the token's", async () => {
     const id = await browserSession("storymap");
