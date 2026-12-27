@@ -256,7 +256,7 @@ const STEPS: Record<string, ReactNode> = {
         <li>
           Fill in <Ui>Server name</Ui> (<Name />), <Ui>Server description</Ui>{' '}
           (for example, &ldquo;Builds and edits SPERT Story Map products and SPERT Scheduler projects,
-          and reads SPERT Forecaster projects&rdquo;) and{' '}
+          and reads SPERT Forecaster and SPERT CFD projects&rdquo;) and{' '}
           <Ui>Server URL</Ui> (<Address />).
         </li>
         <li>
@@ -471,8 +471,8 @@ export default function ConnectAiPage() {
           <ul className={`mt-2 ${LIST_CLASS}`}>
             <li>It never asks who you are. There is no sign-in, account or password.</li>
             <li>
-              It reaches a project only after you click Connect AI in that project, choose what the assistant may
-              do, and paste the pairing code into your assistant. A code stops working 60 seconds after it is
+              It reaches a project only after you click Connect AI in that project, agree to what the assistant
+              may do, and paste the pairing code into your assistant. A code stops working 60 seconds after it is
               first used, and expires after 15 minutes if unused.
             </li>
             <li>
@@ -502,7 +502,8 @@ export default function ConnectAiPage() {
             </li>
             <li>
               Choose what the assistant may do, and click <Ui>Connect</Ui>. In {formatName('SPERT® Forecaster')}, Read
-              Mode is the only choice: the assistant can read the open project but never change it.
+              Mode is the only choice: the assistant can read the open project but never change it. In{' '}
+              {formatName('SPERT® CFD')} there is nothing to choose: the connection is always read-only.
             </li>
             <li>
               Click <Ui>Copy prompt for your AI</Ui>.
@@ -542,6 +543,9 @@ export default function ConnectAiPage() {
             </li>
             <li>Gemini and Grok connect and work. Try a short test on your own project before a large change.</li>
             <li>Reading a forecast in Forecaster takes only a few steps, so any of them is fine there.</li>
+            <li>
+              Reading a project in CFD takes only a few steps too. So far it has been tested with ChatGPT.
+            </li>
           </ul>
         </section>
 
@@ -556,7 +560,12 @@ export default function ConnectAiPage() {
                 It isn&rsquo;t really connected. Check that SPERT Suite is switched on in this conversation, or, in
                 ChatGPT and Gemini, that you picked it with <Code>@</Code>. An assistant without the connection may
                 even describe work it never did. The clue is tool names such as{' '}
-                <Code>resolve_session_code</Code> in its reply while your project stays as it was.
+                {/* The {' '} after the tool name is needed: the build drops a plain space there, because the text
+                    that follows runs over a line and holds an entity. */}
+                <Code>resolve_session_code</Code>{' '}
+                in its reply while your project stays as it was. Forecaster and CFD are read-only, so nothing changes
+                there. Look instead for &ldquo;An AI assistant is connected&rdquo; in the app&rsquo;s Connect AI
+                panel.
               </dd>
             </div>
             <div>
@@ -572,10 +581,11 @@ export default function ConnectAiPage() {
                 The assistant shows old tools, or fewer than it should
               </dt>
               <dd>
-                Assistants keep the tool list from when you added SPERT Suite, and refreshing often doesn&rsquo;t
-                update it. Remove SPERT Suite from your assistant and add it again. On ChatGPT Business, Enterprise or
-                Edu, an admin refreshes the list in the workspace&rsquo;s app settings. Each app&rsquo;s Connect AI
-                User Guide says how many tools to expect.
+                Assistants keep the tool list from when you added SPERT Suite. If you added it before December 23,
+                2026, the tools for CFD may be missing. If your assistant can refresh the list, try that first: it
+                worked in our test with ChatGPT. If tools are still missing, remove SPERT Suite from your assistant
+                and add it again. On ChatGPT Business, Enterprise or Edu, an admin refreshes the list in the
+                workspace&rsquo;s app settings. Each app&rsquo;s Connect AI User Guide says how many tools to expect.
               </dd>
             </div>
             <div>

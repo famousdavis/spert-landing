@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.20.1',
+    date: 'December 27, 2026',
+    sections: [
+      {
+        heading: 'Connect AI',
+        items: [
+          'The Help Center now has SPERT® CFD’s Connect AI guide. The setup page covers SPERT® CFD too, which an assistant can read but not change.',
+          'The setup page now says what to do when an app’s tools are missing from your assistant: refresh its tool list first, and if that doesn’t help, remove SPERT Suite and add it again.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.20.0',
     date: 'December 26, 2026',
     sections: [

@@ -169,7 +169,8 @@ describe('Help Center wiring', () => {
 
 /**
  * The Connect AI setup page (2.15.0), /help/connect-ai: one page for every
- * assistant's setup, which the three apps' Connect AI guides used to repeat.
+ * assistant's setup, which the Connect AI guides of Story Map, Scheduler and
+ * Forecaster used to repeat.
  */
 describe('Connect AI setup page', () => {
   const pageSource = readFileSync(join(process.cwd(), 'src', 'app', 'help', 'connect-ai', 'page.tsx'), 'utf-8');
@@ -222,28 +223,33 @@ describe('Connect AI setup page', () => {
    * (connectAiGuide in help.ts), and pinned here. When another app gains
    * Connect AI this fails: check the setup page's wording, which names the apps
    * by kind of work ("Which assistant for which job"), and the Copilot Studio
-   * server description.
+   * server description. SPERT CFD joined in 2.20.1, after that check.
    */
   it('G16: knows which apps have Connect AI', () => {
     expect(HELP_APPS.filter((a) => connectAiGuide(a)).map((a) => a.slug)).toEqual([
       'storymap',
       'forecaster',
       'scheduler',
+      'cfd',
     ]);
   });
 
   /**
-   * G17 (2.15.6, 2.17.4). The "Then, in the app" steps fit all three apps. The prompt button is "Copy prompt for
-   * your AI" in every one (Story Map's ConnectPanel, Scheduler's and Forecaster's ConnectAiPanel), so the step
-   * names it once, for no app in particular. Forecaster's consent dialog offers Read Mode only
-   * (ConnectAiConsentModal). Until 2.17.4 the step gave Story Map's and Scheduler's old name, "Copy Prompt", first;
+   * G17 (2.15.6, 2.17.4, 2.20.1). The "Then, in the app" steps fit all four apps. The prompt button is "Copy
+   * prompt for your AI" in every one (Story Map's ConnectPanel, Scheduler's, Forecaster's and CFD's
+   * ConnectAiPanel), so the step names it once, for no app in particular. Forecaster's consent dialog offers Read
+   * Mode only (ConnectAiConsentModal), and CFD's offers no choice at all (ConnectAiWindows): it only reads. Until
+   * 2.17.4 the step gave Story Map's and Scheduler's old name, "Copy Prompt", first;
    * that name must not come back. If the apps rename the button, this literal and the page change together, on
    * purpose.
    */
-  it('G17: names the prompt button as every app shows it, and Forecaster\'s one choice', () => {
+  it('G17: names the prompt button as every app shows it, and what Forecaster and CFD let you choose', () => {
     expect(pageSource).toContain('Click <Ui>Copy prompt for your AI</Ui>.');
     expect(pageSource).not.toContain('Copy Prompt');
     expect(pageSource).toMatch(/Read\s+Mode is the only choice: the assistant can read the open project but never change it\./);
+    expect(pageSource.replace(/\s+/g, ' ')).toContain(
+      "In{' '} {formatName('SPERT® CFD')} there is nothing to choose: the connection is always read-only.",
+    );
   });
 
   /**
@@ -251,7 +257,8 @@ describe('Connect AI setup page', () => {
    * Kit records it: a pairing code closes 60 seconds after its first use (not "works once"); a session stays with
    * the project it was connected from, except that Forecaster's follows the viewed project; and a sign-out whose
    * teardown can't reach the service tells the user and offers Try again. Until 2.15.7 the page said each more
-   * bluntly, and until 2.20.0 that the app "keeps trying": no app does so on a timer.
+   * bluntly, and until 2.20.0 that the app "keeps trying". Only CFD does so on a timer, so the page says what holds
+   * for every app: it tells you, and lets you try again.
    */
   it('G18: states the pairing-code, project and sign-out facts exactly', () => {
     const text = pageSource.replace(/\s+/g, ' ');
@@ -267,5 +274,20 @@ describe('Connect AI setup page', () => {
     expect(text).not.toContain('replaces them as they expire');
     expect(text).not.toContain('A code works once');
     expect(text).not.toContain('only with the project you have open');
+  });
+
+  /**
+   * G19 (2.20.1). What to do when an app's tools are missing: refresh the assistant's tool list first, and only then
+   * remove SPERT Suite and add it again. A refresh was enough when CFD was tested with ChatGPT, so the page no
+   * longer says that refreshing often doesn't help. The order is the advice, so it is what this checks.
+   */
+  it('G19: says to refresh the tool list first, and to add SPERT Suite again only after that', () => {
+    const text = pageSource.replace(/\s+/g, ' ');
+    const refresh = text.indexOf('If your assistant can refresh the list, try that first: it worked in our test with ChatGPT.');
+    const addAgain = text.indexOf('If tools are still missing, remove SPERT Suite from your assistant and add it again.');
+    expect(refresh, 'the page no longer says to refresh the list first').toBeGreaterThan(-1);
+    expect(addAgain, 'the page no longer says to remove SPERT Suite and add it again').toBeGreaterThan(-1);
+    expect(addAgain, 'adding it again must come after refreshing').toBeGreaterThan(refresh);
+    expect(text).not.toContain('refreshing often');
   });
 });

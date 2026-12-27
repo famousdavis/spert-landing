@@ -72,7 +72,7 @@ a{color:var(--link)}
 <body>
 <main>
 <h1>SPERT${MARK} Suite MCP server</h1>
-<p>This address is for your AI assistant, not your browser. Add <code>https://mcp.spertsuite.com</code> to your assistant, and it can work with SPERT${MARK} Story Map, SPERT${MARK} Scheduler and SPERT${MARK} Forecaster through Connect AI.</p>
+<p>This address is for your AI assistant, not your browser. Add <code>https://mcp.spertsuite.com</code> to your assistant, and it can work with SPERT${MARK} Story Map, SPERT${MARK} Scheduler, SPERT${MARK} Forecaster and SPERT${MARK} CFD through Connect AI.</p>
 <p>The steps for each assistant are on the Help Center&#8217;s <a href="https://spertsuite.com/help/connect-ai">Connect AI setup page</a>.</p>
 </main>
 </body>
