@@ -591,8 +591,8 @@ export default function ConnectAiPage() {
             <div>
               <dt className="font-semibold text-zinc-700 dark:text-zinc-300">The code is refused</dt>
               <dd>
-                Codes expire after 15 minutes and work once. Close the Connect AI panel and open it again for a new
-                code, then copy the prompt again and paste that.
+                A code stops working 60 seconds after it is first used, and expires after 15 minutes if unused. Close
+                the Connect AI panel and open it again for a new code, then copy the prompt again and paste that.
               </dd>
             </div>
             <div>

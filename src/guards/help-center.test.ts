@@ -253,8 +253,8 @@ describe('Connect AI setup page', () => {
   });
 
   /**
-   * G18 (2.15.7). What the page promises about a connection matches what the apps and server do, as the Approval
-   * Kit records it: a pairing code closes 60 seconds after its first use (not "works once"); a session stays with
+   * G18 (2.15.7, 2.22.1). What the page promises about a connection matches what the apps and server do, as the
+   * Approval Kit records it: a pairing code closes 60 seconds after its first use (not "works once"); a session stays with
    * the project it was connected from, except that Forecaster's follows the viewed project; and a sign-out whose
    * teardown can't reach the service tells the user and offers Try again. Until 2.15.7 the page said each more
    * bluntly, and until 2.20.0 that the app "keeps trying". Only CFD does so on a timer, so the page says what holds
@@ -262,7 +262,10 @@ describe('Connect AI setup page', () => {
    */
   it('G18: states the pairing-code, project and sign-out facts exactly', () => {
     const text = pageSource.replace(/\s+/g, ' ');
-    expect(text).toContain('A code stops working 60 seconds after it is first used, and expires after 15 minutes if unused.');
+    // The page says how long a code works twice, so each place is checked with the words around it.
+    const codeLife = 'A code stops working 60 seconds after it is first used, and expires after 15 minutes if unused.';
+    expect(text, 'the introduction').toContain(`paste the pairing code into your assistant. ${codeLife} </li>`);
+    expect(text, 'under "The code is refused"').toContain(`>The code is refused</dt> <dd> ${codeLife} Close the Connect AI panel`);
     expect(text).toContain("It works only with the project you connected it from, and only in the ways you allowed.");
     expect(text).toContain('it follows the project you are viewing.');
     expect(text).toContain('Signing out ends it too: if the app can&rsquo;t reach the service at that moment, it tells you and lets you try again.');
@@ -273,6 +276,8 @@ describe('Connect AI setup page', () => {
     expect(text).toContain('Close the Connect AI panel and open it again for a new code, then copy the prompt again and paste that.');
     expect(text).not.toContain('replaces them as they expire');
     expect(text).not.toContain('A code works once');
+    // 2.22.1: "The code is refused" still said that codes "work once".
+    expect(text).not.toMatch(/\bworks? once\b/i);
     expect(text).not.toContain('only with the project you have open');
   });
 
