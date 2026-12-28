@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.22.1',
+    date: 'December 28, 2026',
+    sections: [
+      {
+        heading: 'Connect AI',
+        items: [
+          'On the setup page, the advice for a refused code now says exactly how long a code works.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.22.0',
     date: 'December 28, 2026',
     sections: [
