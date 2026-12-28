@@ -65,6 +65,7 @@ describe('the Security page states its reviews and advisories word for word', ()
 
   const REVIEWS = 'Security reviews';
   const ADVISORIES = 'Security advisories';
+  const GANTT = 'GanttApp™: deleted projects, fixed December 28, 2026';
   const EXPORT = 'MyScrumBudget™: exporting one project, fixed December 26, 2026';
   const CONNECT_AI = 'Connect AI, fixed between October 24 and December 24, 2026';
   const ACCOUNTS = 'Accounts and shared projects, fixed between October 24 and December 5, 2026';
@@ -88,7 +89,17 @@ describe('the Security page states its reviews and advisories word for word', ()
   });
 
   it('puts the newest advisory first', () => {
-    expect(part(ADVISORIES, EXPORT)).toBe(ADVISORIES);
+    expect(part(ADVISORIES, GANTT)).toBe(ADVISORIES);
+  });
+
+  it('has the advisory about deleted GanttApp projects', () => {
+    expect(part(GANTT, EXPORT)).toBe(
+      [
+        GANTT,
+        'Before this fix, deleting a GanttApp™ project from an account, or replacing it with an imported file, could leave its releases and saved snapshots in the database. A signed-in person who still had the project’s internal identifier could then read, change or delete them. Former members of the project, people invited to it and people who were given an exported file of it could have that identifier.',
+        'Releases and snapshots are now deleted with the project. On December 27, we removed the ones that had been left behind, and a daily clean-up removes any left since then. We have had no report that anyone did this, but we can’t rule it out. You don’t need to do anything.',
+      ].join(' '),
+    );
   });
 
   it('has the advisory about exporting one project', () => {
@@ -147,6 +158,7 @@ describe('the Security page states its reviews and advisories word for word', ()
   it('keeps each advisory’s address', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'app', 'security', 'page.tsx'), 'utf-8');
     expect([...source.matchAll(/<h4 id="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      'advisory-ganttapp-deleted-projects',
       'advisory-myscrumbudget-export',
       'advisory-connect-ai',
       'advisory-accounts-shared-projects',

@@ -130,7 +130,24 @@ export default function SecurityPage() {
         {/* Newest first. An advisory's id is its public address: never change one. */}
         <h3 className={SECTION_HEADING_CLASS}>Security advisories</h3>
 
-        <h4 id="advisory-myscrumbudget-export" className={ADVISORY_HEADING_CLASS}>
+        <h4 id="advisory-ganttapp-deleted-projects" className={ADVISORY_HEADING_CLASS}>
+          GanttApp™: deleted projects, fixed December 28, 2026
+        </h4>
+        <p className={TEXT_CLASS}>
+          Before this fix, deleting a GanttApp™ project from an account, or replacing it with an
+          imported file, could leave its releases and saved snapshots in the database. A signed-in
+          person who still had the project&rsquo;s internal identifier could then read, change or
+          delete them. Former members of the project, people invited to it and people who were given
+          an exported file of it could have that identifier.
+        </p>
+        <p className={`mt-3 ${TEXT_CLASS}`}>
+          Releases and snapshots are now deleted with the project. On December 27, we removed the
+          ones that had been left behind, and a daily clean-up removes any left since then. We have
+          had no report that anyone did this, but we can&rsquo;t rule it out. You don&rsquo;t need
+          to do anything.
+        </p>
+
+        <h4 id="advisory-myscrumbudget-export" className={`mt-6 ${ADVISORY_HEADING_CLASS}`}>
           MyScrumBudget™: exporting one project, fixed December 26, 2026
         </h4>
         <p className={TEXT_CLASS}>
