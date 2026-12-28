@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.22.2',
+    date: 'December 28, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'Added a security advisory about deleted GanttApp™ projects.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.22.1',
     date: 'December 28, 2026',
     sections: [
