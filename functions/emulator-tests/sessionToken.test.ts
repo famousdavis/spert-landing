@@ -332,8 +332,11 @@ describe("a newer pairing replaces the current token", () => {
     expect(await says(third)).toBe(false);
   });
 
-  test("two resolves of one code at the same moment", async () => {
-    for (let round = 0; round < 5; round++) {
+  // When two transactions meet, the emulator refuses one or both after about 2
+  // seconds and the client tries again after about 1 more. That can repeat, so
+  // each round is a test with a limit of its own.
+  test.each([1, 2, 3, 4, 5])(
+    "two resolves of one code at the same moment, round %i", async () => {
       const code = await codeFor(await browserSession("storymap"));
       const both = await Promise.all([resolve(code), resolve(code)]);
       expect(both.map((b) => b.status)).toEqual(["ok", "ok"]);
@@ -343,8 +346,7 @@ describe("a newer pairing replaces the current token", () => {
           return r.error ?? r.status;
         }));
       expect(after.sort()).toEqual(["ok", "session_replaced"]);
-    }
-  }, 120_000);
+    }, 90_000);
 
   test("the write limit is the session's, not the token's", async () => {
     const id = await browserSession("storymap");
@@ -461,6 +463,27 @@ describe("ending a session", () => {
       await deleteSessionTree(db, sessions.doc(id));
       expect(await under(id)).toEqual([0, 0, 0]);
     });
+
+  test("everything under a session with 1,200 ops goes, and nothing of " +
+    "another session's", async () => {
+    const id = await browserSession("storymap");
+    const other = await browserSession("storymap");
+    for (let i = 0; i < 3; i++) {
+      await writeOpBatch(db, sessions.doc(id),
+        Array.from({length: 400}, () => ({op: "x", payload: {}})));
+    }
+    await writeOpBatch(db, sessions.doc(other), [{op: "x", payload: {}}]);
+    await codeFor(id);
+    await codeFor(other);
+    expect(await under(id)).toEqual([1200, 1, 1]);
+    expect(await under(other)).toEqual([1, 1, 1]);
+    // 1,202 documents under it, and the session itself.
+    expect(await deleteSessionTree(db, sessions.doc(id))).toBe(1203);
+    expect(await under(id)).toEqual([0, 0, 0]);
+    expect((await sessions.doc(id).get()).exists).toBe(false);
+    expect(await under(other)).toEqual([1, 1, 1]);
+    expect((await sessions.doc(other).get()).exists).toBe(true);
+  });
 
   test("its codes pair nothing made again at that id, and another " +
     "session's codes still work", async () => {
