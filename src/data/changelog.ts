@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.22.5',
+    date: 'December 29, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'The Connect AI security advisory now covers one more fix in SPERT® Scheduler.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.22.4',
     date: 'December 29, 2026',
     sections: [

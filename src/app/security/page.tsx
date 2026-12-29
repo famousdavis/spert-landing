@@ -162,7 +162,7 @@ export default function SecurityPage() {
         </p>
 
         <h4 id="advisory-connect-ai" className={`mt-6 ${ADVISORY_HEADING_CLASS}`}>
-          Connect AI, fixed between October 24 and December 24, 2026
+          Connect AI, fixed between October 24 and December 29, 2026
         </h4>
         <p className={TEXT_CLASS}>
           These problems concerned people who connected an AI assistant to SPERT&reg; Scheduler,
@@ -184,8 +184,10 @@ export default function SecurityPage() {
           <li>
             <strong className={LEAD_CLASS}>Changing projects.</strong>{' '}
             Until December 22, SPERT&reg; Scheduler could leave the connection to an earlier project
-            running. Until November 13, SPERT&reg; Story Map could apply an assistant&rsquo;s change
-            to a different product.
+            running. Until December 29, if you used your browser&rsquo;s history to go straight
+            from one SPERT&reg; Scheduler project to another, an assistant connected to the first
+            could read the second when Read Mode was on, and could change it. Until November 13,
+            SPERT&reg; Story Map could apply an assistant&rsquo;s change to a different product.
           </li>
           <li>
             <strong className={LEAD_CLASS}>Shared connections.</strong>{' '}
