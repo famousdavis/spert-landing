@@ -137,6 +137,7 @@ describe("claimPendingInvitations", () => {
           isVoting: true,
           modelName: "My Model",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -193,6 +194,7 @@ describe("claimPendingInvitations", () => {
           isVoting: false,
           modelName: "My CFD Project",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -253,6 +255,7 @@ describe("claimPendingInvitations", () => {
           isVoting: false,
           modelName: "My Gantt Project",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -310,6 +313,7 @@ describe("claimPendingInvitations", () => {
           isVoting: false,
           modelName: "My Forecaster Project",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -371,6 +375,7 @@ describe("claimPendingInvitations", () => {
           isVoting: false,
           modelName: "My Story Map Project",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -434,6 +439,7 @@ describe("claimPendingInvitations", () => {
           isVoting: false,
           modelName: "My Scheduler Project",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -499,6 +505,7 @@ describe("claimPendingInvitations", () => {
           isVoting: false,
           modelName: "Model B",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -544,6 +551,7 @@ describe("claimPendingInvitations", () => {
           isVoting: true,
           modelName: "Gone",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -583,6 +591,7 @@ describe("claimPendingInvitations", () => {
             isVoting: true,
             modelName: "Rogue",
             expiresAt: futureTs,
+            inviterUid: "uid-owner",
           } as Record<string, unknown>
       )[k],
     };
@@ -592,6 +601,81 @@ describe("claimPendingInvitations", () => {
 
     expect(out.claimed).toEqual([]);
     expect(fakeDb.runTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("claimPendingInvitations and the project's owner", () => {
+  const claimWith = async (
+    invite: Record<string, unknown>, project: Record<string, unknown>,
+  ) => {
+    const inviteRef = {id: "tok-owner"};
+    const fields: Record<string, unknown> = {
+      appId: "spertcfd", modelId: "project-O", role: "editor",
+      isVoting: false, modelName: "Sent Project", expiresAt: futureTs,
+      ...invite,
+    };
+    queryChain.get.mockResolvedValueOnce({
+      docs: [{id: "tok-owner", ref: inviteRef, get: (k: string) => fields[k]}],
+    });
+    const modelRef = {id: "project-O"};
+    fakeDoc.mockReturnValueOnce(modelRef);
+    fakeTx.get
+      .mockResolvedValueOnce({
+        exists: true,
+        get: (k: string) => (k === "status" ? "pending" : fields[k]),
+      })
+      .mockResolvedValueOnce({exists: true, data: () => project});
+    const out = await handler(makeReq());
+    return {
+      out,
+      onProject: fakeTx.update.mock.calls.filter((c) => c[0] === modelRef),
+      onInvite: fakeTx.update.mock.calls.filter((c) => c[0] === inviteRef),
+    };
+  };
+  const expired = [[{id: "tok-owner"},
+    {status: "expired", updatedAt: "<serverTimestamp>"}]];
+
+  it("a project owned by someone else is left alone, and the invitation " +
+    "expires",
+  async () => {
+    const {out, onProject, onInvite} = await claimWith(
+      {inviterUid: "uid-owner"},
+      {owner: "uid-other", members: {"uid-other": "owner"}},
+    );
+    expect(out).toEqual({claimed: []});
+    expect(onProject).toEqual([]);
+    expect(onInvite).toEqual(expired);
+  });
+
+  it("the same for someone who is already a member of it", async () => {
+    const {out, onProject, onInvite} = await claimWith(
+      {inviterUid: "uid-owner"},
+      {owner: "uid-other",
+        members: {"uid-other": "owner", "uid-claim": "viewer"}},
+    );
+    expect(out).toEqual({claimed: []});
+    expect(onProject).toEqual([]);
+    expect(onInvite).toEqual(expired);
+  });
+
+  it("an invitation that names no sender expires, whatever the project's " +
+    "owner", async () => {
+    for (const owner of ["uid-other", undefined]) {
+      fakeTx.update.mockClear();
+      const {out, onProject, onInvite} = await claimWith({}, {owner});
+      expect(out).toEqual({claimed: []});
+      expect(onProject).toEqual([]);
+      expect(onInvite).toEqual(expired);
+    }
+  });
+
+  it("control: the sender's own project is joined", async () => {
+    const {out, onProject} = await claimWith(
+      {inviterUid: "uid-owner"},
+      {owner: "uid-owner", members: {"uid-owner": "owner"}},
+    );
+    expect(out.claimed).toHaveLength(1);
+    expect(onProject).toHaveLength(1);
   });
 });
 
@@ -625,6 +709,7 @@ describe("claimPendingInvitations updatedAt convergence (PC-2)", () => {
           isVoting: false,
           modelName: "ISO Project",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };
@@ -706,6 +791,7 @@ describe("claimPendingInvitations provider gate (WI-1)", () => {
           isVoting: false,
           modelName: "Sprint Budget",
           expiresAt: futureTs,
+          inviterUid: "uid-owner",
         } as Record<string, unknown>
       )[k],
     };

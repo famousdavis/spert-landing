@@ -98,6 +98,7 @@ export const claimPendingInvitations = onCall(
         continue;
       }
       const modelId = inviteDoc.get("modelId") as string;
+      const inviterUid = inviteDoc.get("inviterUid") as string | undefined;
       const role = inviteDoc.get("role") as "editor" | "viewer";
       const isVoting = inviteDoc.get("isVoting") as boolean;
       const modelName =
@@ -123,6 +124,17 @@ export const claimPendingInvitations = onCall(
             return "model-missing" as const;
           }
           const md = modelSnap.data() ?? {};
+          // sendInvitationEmail lets only the project's owner invite, and the
+          // same is asked again here: an invitation works only while its
+          // sender owns the project. This comes before the membership check,
+          // so the answer is the same for a member.
+          if (!inviterUid || md.owner !== inviterUid) {
+            tx.update(inviteRef, {
+              status: "expired",
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+            return "owner-changed" as const;
+          }
           const members = (md.members ?? {}) as Record<string, string>;
 
           if (typeof members[callerUid] === "string") {
