@@ -19,6 +19,7 @@ import {
 } from "./tools/shared";
 import {checkIpRateLimit} from "./rateLimit";
 import {clientAddress} from "./clientAddress";
+import {isRequestTooLarge} from "./requestSize";
 import {
   BROWSER_PAGE_HEADERS,
   BROWSER_PAGE_HTML,
@@ -82,11 +83,16 @@ export const mcpSpertSuite = onRequest(
       res.status(400).json({error: "Batch requests are not supported"});
       return;
     }
+    // MCP 1.21.3: Connect AI limits the size of a request (requestSize.ts).
+    if (isRequestTooLarge(req.body)) {
+      res.status(413).json({error: "Request is too large"});
+      return;
+    }
     const db = getFirestore();
     // maxToolInputElements refuses an over-large call before zod parses it
     // (see MAX_TOOL_INPUT_ELEMENTS in tools/shared.ts).
     const server = new McpServer(
-      {name: "spert-suite", version: "1.21.2"},
+      {name: "spert-suite", version: "1.21.3"},
       {
         maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
         instructions: SERVER_INSTRUCTIONS,

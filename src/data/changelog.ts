@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.22.4',
+    date: 'December 29, 2026',
+    sections: [
+      {
+        heading: 'Connect AI',
+        items: [
+          'Connect AI now limits the size of a request.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.22.3',
     date: 'December 28, 2026',
     sections: [
