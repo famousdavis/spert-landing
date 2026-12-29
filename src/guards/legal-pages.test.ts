@@ -67,7 +67,7 @@ describe('the Security page states its reviews and advisories word for word', ()
   const ADVISORIES = 'Security advisories';
   const GANTT = 'GanttApp™: deleted projects, fixed December 28, 2026';
   const EXPORT = 'MyScrumBudget™: exporting one project, fixed December 26, 2026';
-  const CONNECT_AI = 'Connect AI, fixed between October 24 and December 24, 2026';
+  const CONNECT_AI = 'Connect AI, fixed between October 24 and December 29, 2026';
   const ACCOUNTS = 'Accounts and shared projects, fixed between October 24 and December 5, 2026';
   const SCOPE = 'Scope and rules for testing';
 
@@ -119,7 +119,7 @@ describe('the Security page states its reviews and advisories word for word', ()
         'These problems concerned people who connected an AI assistant to SPERT® Scheduler, SPERT® Story Map or SPERT® Forecaster. All of them are fixed.',
         'Signing out. Until December 24, signing out did not always end the connection. The assistant could keep reading the connected project and, in SPERT® Scheduler and SPERT® Story Map, changing it, for up to seven days after its last use.',
         'Disconnecting. Until December 22, in a rare case, Disconnect in SPERT® Story Map did not end the connection, although it looked as if it had. The assistant could keep its access until the connection expired.',
-        'Changing projects. Until December 22, SPERT® Scheduler could leave the connection to an earlier project running. Until November 13, SPERT® Story Map could apply an assistant’s change to a different product.',
+        'Changing projects. Until December 22, SPERT® Scheduler could leave the connection to an earlier project running. Until December 29, if you used your browser’s history to go straight from one SPERT® Scheduler project to another, an assistant connected to the first could read the second when Read Mode was on, and could change it. Until November 13, SPERT® Story Map could apply an assistant’s change to a different product.',
         'Shared connections. Until December 22, someone who had a connection’s identifier, or who saw a pairing code in time, could use that connection too.',
         'Read Mode in SPERT® Forecaster. Until December 21, someone who had a connection’s identifier could cause the open project to be uploaded although Read Mode was off.',
         'Pairing codes. Until October 24, the codes were short enough to guess with many attempts.',
