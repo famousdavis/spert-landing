@@ -131,43 +131,43 @@ export const resendInvite = onCall(
     }
     const {snap, count} = reserved;
 
-    const inviteeEmail = snap.get("inviteeEmail") as string;
-    // Defensive: legacy invitation docs (created before the Phase 3.1
-    // fix) may still have the unnormalized "Last, First" form stored
-    // in inviterName. Re-normalize at every send so resends produce
-    // clean From headers regardless of doc age.
-    const rawInviterName =
-      (snap.get("inviterName") as string | undefined) ?? "";
-    const inviterEmail =
-      (snap.get("inviterEmail") as string | undefined) ?? "";
-    const modelName =
-      (snap.get("modelName") as string | undefined) ?? "Untitled";
-    // Defensive: legacy invitations created before the multi-app
-    // generalization may have no appId field — assume spertahp.
-    const inviteAppId =
-      (snap.get("appId") as string | undefined) ?? "spertahp";
-    const appName = getAppName(inviteAppId);
-
-    // Origin allowlist — same pattern as sendInvitationEmail. Spoofed
-    // or unknown origins fall back to the per-app prod domain so
-    // resend emails never ship a localhost or attacker-controlled URL.
-    const requestOrigin =
-      (request.rawRequest.headers.origin as string | undefined) ?? "";
-    const urlBase = resolveUrlBase(requestOrigin, inviteAppId);
-
-    const ownerName = denormalizeLastFirst(rawInviterName);
-    // displayOwnerName / displayModelName: visible-text safe (CRLF stripped
-    // only). safeOwnerName: RFC 5322-quoted form for the From header. We keep
-    // both pairs because mixing them caused the v0.29 double-quoted project
-    // name regression — see invitationMailer.tsx sendInvitationToNewUser.
-    const displayOwnerName = (() => {
-      const stripped = stripCrlf(ownerName);
-      return stripped.length > 0 ? stripped : `${appName} user`;
-    })();
-    const safeOwnerName = sanitizeDisplayName(displayOwnerName);
-    const displayModelName = stripCrlf(modelName);
-
     try {
+      const inviteeEmail = snap.get("inviteeEmail") as string;
+      // Defensive: legacy invitation docs (created before the Phase 3.1
+      // fix) may still have the unnormalized "Last, First" form stored
+      // in inviterName. Re-normalize at every send so resends produce
+      // clean From headers regardless of doc age.
+      const rawInviterName =
+        (snap.get("inviterName") as string | undefined) ?? "";
+      const inviterEmail =
+        (snap.get("inviterEmail") as string | undefined) ?? "";
+      const modelName =
+        (snap.get("modelName") as string | undefined) ?? "Untitled";
+      // Defensive: legacy invitations created before the multi-app
+      // generalization may have no appId field — assume spertahp.
+      const inviteAppId =
+        (snap.get("appId") as string | undefined) ?? "spertahp";
+      const appName = getAppName(inviteAppId);
+
+      // Origin allowlist — same pattern as sendInvitationEmail. Spoofed
+      // or unknown origins fall back to the per-app prod domain so
+      // resend emails never ship a localhost or attacker-controlled URL.
+      const requestOrigin =
+        (request.rawRequest.headers.origin as string | undefined) ?? "";
+      const urlBase = resolveUrlBase(requestOrigin, inviteAppId);
+
+      const ownerName = denormalizeLastFirst(rawInviterName);
+      // displayOwnerName / displayModelName: visible-text safe (CRLF stripped
+      // only). safeOwnerName: RFC 5322-quoted form for the From header. We keep
+      // both pairs because mixing them caused the v0.29 double-quoted project
+      // name regression — see invitationMailer.tsx sendInvitationToNewUser.
+      const displayOwnerName = (() => {
+        const stripped = stripCrlf(ownerName);
+        return stripped.length > 0 ? stripped : `${appName} user`;
+      })();
+      const safeOwnerName = sanitizeDisplayName(displayOwnerName);
+      const displayModelName = stripCrlf(modelName);
+
       const resend = new Resend(resendApiKey.value());
       await sendInvitationToNewUser(
         resend,

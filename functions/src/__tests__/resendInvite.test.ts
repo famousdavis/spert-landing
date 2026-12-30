@@ -377,6 +377,21 @@ describe("resendInvite when nothing is sent", () => {
     }]]);
   });
 
+  it("an email that can't be prepared gives the count back too", async () => {
+    // A stored name that is not a text.
+    fakeTx.get.mockResolvedValueOnce(
+      inviteSnap({emailSendCount: 1, modelName: 42}));
+
+    await expect(handler(makeReq())).rejects.toMatchObject(FAILED);
+
+    expect(resendSend).not.toHaveBeenCalled();
+    expect(fakeTx.update).toHaveBeenCalledTimes(1);
+    expect(invitationsDocUpdate.mock.calls).toEqual([[{
+      emailSendCount: "<increment:-1>",
+      updatedAt: "<serverTimestamp>",
+    }]]);
+  });
+
   it("says the same if the count can't be given back", async () => {
     fakeTx.get.mockResolvedValueOnce(inviteSnap({emailSendCount: 1}));
     resendSend.mockRejectedValueOnce(new Error("network"));
