@@ -211,7 +211,7 @@ export default function SecurityPage() {
         </p>
 
         <h4 id="advisory-accounts-shared-projects" className={`mt-6 ${ADVISORY_HEADING_CLASS}`}>
-          Accounts and shared projects, fixed between October 24 and December 5, 2026
+          Accounts and shared projects, fixed between October 24 and December 29, 2026
         </h4>
         <p className={TEXT_CLASS}>
           These problems concerned people who sign in to a SPERT&reg; app. All of them are fixed.
@@ -242,6 +242,11 @@ export default function SecurityPage() {
             Until October 29, a shared project could hold content that kept an app from opening for
             its other members. In SPERT&reg; Forecaster, it could also add sprints to another
             project.
+          </li>
+          <li>
+            <strong className={LEAD_CLASS}>Invitations.</strong>{' '}
+            Until December 29, in rare cases, someone invited to a project that was later deleted
+            could be added to another person&rsquo;s copy of that project.
           </li>
         </ul>
         <p className={`mt-3 ${TEXT_CLASS}`}>
