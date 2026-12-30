@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.22.7',
+    date: 'December 30, 2026',
+    sections: [
+      {
+        heading: 'Security',
+        items: [
+          'The security advisory about accounts and shared projects now covers one more fix.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.22.6',
     date: 'December 29, 2026',
     sections: [
