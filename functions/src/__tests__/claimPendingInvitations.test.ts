@@ -669,6 +669,17 @@ describe("claimPendingInvitations and the project's owner", () => {
     }
   });
 
+  it("a project that names no owner is left alone, and the invitation " +
+    "expires",
+  async () => {
+    const {out, onProject, onInvite} = await claimWith(
+      {inviterUid: "uid-owner"}, {members: {}},
+    );
+    expect(out).toEqual({claimed: []});
+    expect(onProject).toEqual([]);
+    expect(onInvite).toEqual(expired);
+  });
+
   it("control: the sender's own project is joined", async () => {
     const {out, onProject} = await claimWith(
       {inviterUid: "uid-owner"},
