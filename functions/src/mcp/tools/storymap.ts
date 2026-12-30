@@ -21,6 +21,7 @@ import {
   checkSessionAppId,
   sessionTool,
   checkPayloadSize,
+  checkProjectSize,
   BULK_BYTE_LIMIT,
 } from "./shared";
 
@@ -350,12 +351,13 @@ ${DESCRIPTIONS_MARKER}`,
               "with Read Mode enabled, then retry.",
           });
         }
-        const data = snap.data();
-        return ok({
-          status: "ok",
-          note: DATA_NOTE,
-          product: data?.product ?? null,
-        });
+        const product = snap.data()?.product ?? null;
+        const tooLarge = checkProjectSize(product,
+          "This story map is too large to read here. Ask the user to reload " +
+            "SPERT Story Map, then retry. If that doesn't help, tell them the " +
+            "story map can't be read through Connect AI.");
+        if (tooLarge) return tooLarge;
+        return ok({status: "ok", note: DATA_NOTE, product});
       } catch (e: unknown) {
         logCaught("snapshot read", e);
         return ok({

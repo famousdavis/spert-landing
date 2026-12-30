@@ -22,6 +22,7 @@ import {
   checkSessionAppId,
   sessionTool,
   checkPayloadSize,
+  checkProjectSize,
 } from "./shared";
 import type {Envelope, SessionLoader} from "./shared";
 
@@ -1017,11 +1018,13 @@ console.`,
             message: NO_SNAPSHOT,
           });
         }
-        return ok({
-          status: "ok",
-          note: DATA_NOTE,
-          project: snap.data()?.project ?? null,
-        });
+        const project = snap.data()?.project ?? null;
+        const tooLarge = checkProjectSize(project,
+          "This project is too large to read here. Ask the user to reload " +
+            "SPERT Scheduler, then retry. If that doesn't help, tell them the " +
+            "project can't be read through Connect AI.");
+        if (tooLarge) return tooLarge;
+        return ok({status: "ok", note: DATA_NOTE, project});
       } catch (e: unknown) {
         logCaught("snapshot read", e);
         return ok({

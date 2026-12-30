@@ -258,6 +258,29 @@ export function checkPayloadSize(
   return null;
 }
 
+// ── Project size ─────────────────────────────────────────────────────────────
+// The most a tool that returns a whole project returns, in characters of its
+// JSON. Forecaster keeps its copy to this many characters, and Story Map and
+// Scheduler keep theirs to this many bytes, which is never more characters. So
+// a copy one of them made is returned whole; emulator-tests/projectSize.test.ts
+// stores one of each to show it.
+export const MAX_PROJECT_CHARACTERS = 900_000;
+
+/**
+ * Refuse a stored project that is too large to return.
+ * @param {unknown} project The stored value.
+ * @param {string} message What to tell the assistant.
+ * @return {Envelope | null} Refusal envelope when too large, else null.
+ */
+export function checkProjectSize(
+  project: unknown,
+  message: string,
+): Envelope | null {
+  const json = JSON.stringify(project ?? null);
+  return json.length > MAX_PROJECT_CHARACTERS ?
+    ok({status: "error", error: "project_too_large", message}) : null;
+}
+
 // ── Tool input size ──────────────────────────────────────────────────────────
 // index.ts passes this to McpServer as maxToolInputElements (SDK 1.32.0, the
 // fix for GHSA-46jr-4wx8-v453; the option is off unless set). Before zod runs,
