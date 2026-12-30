@@ -11,6 +11,7 @@ import {logCaught} from "../errors";
 import {
   ok,
   readNotPermitted,
+  checkProjectSize,
   checkSessionAppId,
   sessionTool,
 } from "./shared";
@@ -231,6 +232,11 @@ before explaining the maths.`,
               "the user to reopen SPERT Forecaster, then retry.",
           });
         }
+        const tooLarge = checkProjectSize(project,
+          "This project is too large to read here. Ask the user to reload " +
+            "SPERT Forecaster, then retry. If that doesn't help, tell them the " +
+            "project can't be read through Connect AI.");
+        if (tooLarge) return tooLarge;
         return ok({status: "ok", note: DATA_NOTE, project});
       } catch (e: unknown) {
         logCaught("snapshot read", e);

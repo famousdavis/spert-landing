@@ -28,8 +28,8 @@ const fakeTx = {
   delete: jest.fn(),
 };
 
-const invitationsDocGet = jest.fn();
-const invitationsDocRef = {id: "tok-1", get: invitationsDocGet};
+const invitationsDocUpdate = jest.fn();
+const invitationsDocRef = {id: "tok-1", update: invitationsDocUpdate};
 const invitationsDoc = jest.fn(() => invitationsDocRef);
 
 const fakeDb = {
@@ -129,7 +129,8 @@ beforeEach(() => {
   fakeTx.delete.mockReset();
   fakeDb.runTransaction.mockClear();
   fakeDb.collection.mockClear();
-  invitationsDocGet.mockReset();
+  invitationsDocUpdate.mockReset();
+  invitationsDocUpdate.mockResolvedValue(undefined);
   invitationsDoc.mockClear();
 });
 
@@ -155,7 +156,7 @@ describe("resendInvite validation", () => {
 
 describe("resendInvite ownership + state", () => {
   it("throws not-found when invitation doc missing", async () => {
-    invitationsDocGet.mockResolvedValueOnce({
+    fakeTx.get.mockResolvedValueOnce({
       exists: false,
       get: () => undefined,
     });
@@ -166,7 +167,7 @@ describe("resendInvite ownership + state", () => {
   });
 
   it("throws permission-denied when caller is not the inviter", async () => {
-    invitationsDocGet.mockResolvedValueOnce(
+    fakeTx.get.mockResolvedValueOnce(
       inviteSnap({inviterUid: "someone-else"}),
     );
     await expect(handler(makeReq())).rejects.toMatchObject({
@@ -176,7 +177,7 @@ describe("resendInvite ownership + state", () => {
   });
 
   it("throws failed-precondition when status is accepted", async () => {
-    invitationsDocGet.mockResolvedValueOnce(
+    fakeTx.get.mockResolvedValueOnce(
       inviteSnap({status: "accepted"}),
     );
     await expect(handler(makeReq())).rejects.toMatchObject({
@@ -186,7 +187,7 @@ describe("resendInvite ownership + state", () => {
   });
 
   it("throws failed-precondition when status is revoked", async () => {
-    invitationsDocGet.mockResolvedValueOnce(
+    fakeTx.get.mockResolvedValueOnce(
       inviteSnap({status: "revoked"}),
     );
     await expect(handler(makeReq())).rejects.toMatchObject({
@@ -198,7 +199,7 @@ describe("resendInvite ownership + state", () => {
 
 describe("resendInvite resend cap", () => {
   it("throws resource-exhausted when emailSendCount === 5", async () => {
-    invitationsDocGet.mockResolvedValueOnce(
+    fakeTx.get.mockResolvedValueOnce(
       inviteSnap({emailSendCount: 5}),
     );
     await expect(handler(makeReq())).rejects.toMatchObject({
@@ -210,7 +211,7 @@ describe("resendInvite resend cap", () => {
 
   it("throws resource-exhausted when emailSendCount > 5 (defensive)",
     async () => {
-      invitationsDocGet.mockResolvedValueOnce(
+      fakeTx.get.mockResolvedValueOnce(
         inviteSnap({emailSendCount: 7}),
       );
       await expect(handler(makeReq())).rejects.toMatchObject({
@@ -221,28 +222,32 @@ describe("resendInvite resend cap", () => {
 });
 
 describe("resendInvite happy path", () => {
-  it("sends, increments emailSendCount, stamps lastEmailSentAt",
+  it("counts the email, then sends it, then stamps lastEmailSentAt",
     async () => {
-      invitationsDocGet.mockResolvedValueOnce(
-        inviteSnap({emailSendCount: 2}),
-      );
-      // Post-send tx: re-read, still pending.
-      fakeTx.get.mockResolvedValueOnce(
-        inviteSnap({emailSendCount: 2}),
-      );
+      const order: string[] = [];
+      fakeTx.get.mockResolvedValueOnce(inviteSnap({emailSendCount: 2}));
+      fakeTx.update.mockImplementationOnce(() => {
+        order.push("count");
+      });
+      resendSend.mockImplementationOnce(async () => {
+        order.push("send");
+        return {data: {id: "mock_id"}, error: null};
+      });
+      invitationsDocUpdate.mockImplementationOnce(async () => {
+        order.push("stamp");
+      });
 
       const out = await handler(makeReq());
 
       expect(out).toEqual({resent: true, emailSendCount: 3});
+      expect(order).toEqual(["count", "send", "stamp"]);
       expect(resendSend).toHaveBeenCalledTimes(1);
-      expect(fakeTx.update).toHaveBeenCalledWith(
-        invitationsDocRef,
-        expect.objectContaining({
-          emailSendCount: "<increment:1>",
-          lastEmailSentAt: "<serverTimestamp>",
-          updatedAt: "<serverTimestamp>",
-        }),
-      );
+      expect(fakeTx.update.mock.calls).toEqual([[invitationsDocRef,
+        {emailSendCount: 3, updatedAt: "<serverTimestamp>"}]]);
+      expect(invitationsDocUpdate.mock.calls).toEqual([[{
+        lastEmailSentAt: "<serverTimestamp>",
+        updatedAt: "<serverTimestamp>",
+      }]]);
 
       const fromAddr = resendSend.mock.calls[0][0].from as string;
       expect(fromAddr).toContain("invitations@spertsuite.com");
@@ -250,13 +255,29 @@ describe("resendInvite happy path", () => {
       expect(fromAddr).toContain("via SPERT AHP");
     });
 
+  it("the fifth email is sent and counted", async () => {
+    fakeTx.get.mockResolvedValueOnce(inviteSnap({emailSendCount: 4}));
+    expect(await handler(makeReq()))
+      .toEqual({resent: true, emailSendCount: 5});
+    expect(resendSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("a sent email is a success even if the time can't be stored",
+    async () => {
+      fakeTx.get.mockResolvedValueOnce(inviteSnap({emailSendCount: 2}));
+      invitationsDocUpdate.mockRejectedValueOnce(new Error("gone"));
+      expect(await handler(makeReq()))
+        .toEqual({resent: true, emailSendCount: 3});
+      // The count stays: the email went out.
+      expect(invitationsDocUpdate).toHaveBeenCalledTimes(1);
+    });
+
   it("CFD: brands From-line as 'via SPERT CFD' when invitation appId is " +
     "spertcfd",
   async () => {
-    invitationsDocGet.mockResolvedValueOnce(
+    fakeTx.get.mockResolvedValueOnce(
       inviteSnap({appId: "spertcfd"}),
     );
-    fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: "spertcfd"}));
 
     await handler(makeReq());
 
@@ -268,9 +289,6 @@ describe("resendInvite happy path", () => {
   it("brands From-line as 'via SPERT Forecaster' for spertforecaster " +
     "invitations",
   async () => {
-    invitationsDocGet.mockResolvedValueOnce(
-      inviteSnap({appId: "spertforecaster"}),
-    );
     fakeTx.get.mockResolvedValueOnce(
       inviteSnap({appId: "spertforecaster"}),
     );
@@ -286,10 +304,9 @@ describe("resendInvite happy path", () => {
 
   it("brands From-line as 'via GanttApp' for ganttapp invitations",
     async () => {
-      invitationsDocGet.mockResolvedValueOnce(
+      fakeTx.get.mockResolvedValueOnce(
         inviteSnap({appId: "ganttapp"}),
       );
-      fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: "ganttapp"}));
 
       await handler(makeReq());
 
@@ -302,10 +319,9 @@ describe("resendInvite happy path", () => {
   it("brands From-line as 'via SPERT Scheduler' for spertscheduler " +
     "invitations",
   async () => {
-    invitationsDocGet.mockResolvedValueOnce(
+    fakeTx.get.mockResolvedValueOnce(
       inviteSnap({appId: "spertscheduler"}),
     );
-    fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: "spertscheduler"}));
 
     await handler(makeReq());
 
@@ -321,10 +337,9 @@ describe("resendInvite happy path", () => {
   it("brands From-line as 'via SPERT Story Map' for spertstorymap " +
     "invitations",
   async () => {
-    invitationsDocGet.mockResolvedValueOnce(
+    fakeTx.get.mockResolvedValueOnce(
       inviteSnap({appId: "spertstorymap"}),
     );
-    fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: "spertstorymap"}));
 
     await handler(makeReq());
 
@@ -338,49 +353,62 @@ describe("resendInvite happy path", () => {
     expect(fromAddr).not.toContain("via SPERT Forecaster");
     expect(fromAddr).not.toContain("via GanttApp");
   });
-
-  it("succeeds (no increment) if invite was revoked between pre-check and tx",
-    async () => {
-      invitationsDocGet.mockResolvedValueOnce(
-        inviteSnap({emailSendCount: 1}),
-      );
-      // Post-send tx: status flipped to revoked.
-      fakeTx.get.mockResolvedValueOnce(
-        inviteSnap({status: "revoked", emailSendCount: 1}),
-      );
-
-      const out = await handler(makeReq());
-
-      // Email already sent → success surfaced; counter NOT incremented.
-      expect(out).toEqual({resent: true, emailSendCount: 2});
-      expect(resendSend).toHaveBeenCalledTimes(1);
-      expect(fakeTx.update).not.toHaveBeenCalled();
-    });
 });
 
-describe("resendInvite Resend errors", () => {
-  it("Resend envelope error → internal HttpsError, no increment",
-    async () => {
-      invitationsDocGet.mockResolvedValueOnce(
-        inviteSnap({emailSendCount: 1}),
-      );
-      resendSend.mockResolvedValueOnce({
-        data: null,
-        error: {name: "internal_server_error", message: "mock failure"},
-      });
+describe("resendInvite when nothing is sent", () => {
+  const FAILED = {
+    code: "internal",
+    message: "Could not resend the invitation right now. Please try again.",
+  };
 
-      await expect(handler(makeReq())).rejects.toMatchObject({
-        code: "internal",
-      });
-
-      expect(fakeTx.update).not.toHaveBeenCalled();
-      expect(fakeDb.runTransaction).not.toHaveBeenCalled();
+  it("an error from the email service gives the count back", async () => {
+    fakeTx.get.mockResolvedValueOnce(inviteSnap({emailSendCount: 1}));
+    resendSend.mockResolvedValueOnce({
+      data: null,
+      error: {name: "internal_server_error", message: "mock failure"},
     });
+
+    await expect(handler(makeReq())).rejects.toMatchObject(FAILED);
+
+    expect(fakeTx.update).toHaveBeenCalledTimes(1);
+    expect(invitationsDocUpdate.mock.calls).toEqual([[{
+      emailSendCount: "<increment:-1>",
+      updatedAt: "<serverTimestamp>",
+    }]]);
+  });
+
+  it("an email that can't be prepared gives the count back too", async () => {
+    // A stored name that is not a text.
+    fakeTx.get.mockResolvedValueOnce(
+      inviteSnap({emailSendCount: 1, modelName: 42}));
+
+    await expect(handler(makeReq())).rejects.toMatchObject(FAILED);
+
+    expect(resendSend).not.toHaveBeenCalled();
+    expect(fakeTx.update).toHaveBeenCalledTimes(1);
+    expect(invitationsDocUpdate.mock.calls).toEqual([[{
+      emailSendCount: "<increment:-1>",
+      updatedAt: "<serverTimestamp>",
+    }]]);
+  });
+
+  it("says the same if the count can't be given back", async () => {
+    fakeTx.get.mockResolvedValueOnce(inviteSnap({emailSendCount: 1}));
+    resendSend.mockRejectedValueOnce(new Error("network"));
+    invitationsDocUpdate.mockRejectedValueOnce(new Error("gone"));
+    await expect(handler(makeReq())).rejects.toMatchObject(FAILED);
+  });
+
+  it("if the count can't be stored, no email goes out", async () => {
+    fakeDb.runTransaction.mockRejectedValueOnce(new Error("contention"));
+    await expect(handler(makeReq())).rejects.toMatchObject(FAILED);
+    expect(resendSend).not.toHaveBeenCalled();
+    expect(invitationsDocUpdate).not.toHaveBeenCalled();
+  });
 });
 
 describe("resendInvite urlBase resolution", () => {
   it("uses an allowlisted AHP origin (localhost:5176)", async () => {
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap());
     fakeTx.get.mockResolvedValueOnce(inviteSnap());
 
     (mockedRender as jest.Mock).mockClear();
@@ -394,7 +422,6 @@ describe("resendInvite urlBase resolution", () => {
   });
 
   it("CFD: uses an allowlisted CFD origin (localhost:3000)", async () => {
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap({appId: "spertcfd"}));
     fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: "spertcfd"}));
 
     (mockedRender as jest.Mock).mockClear();
@@ -407,7 +434,6 @@ describe("resendInvite urlBase resolution", () => {
   });
 
   it("CFD: falls back to CFD prod when the origin is unknown", async () => {
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap({appId: "spertcfd"}));
     fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: "spertcfd"}));
 
     (mockedRender as jest.Mock).mockClear();
@@ -420,7 +446,6 @@ describe("resendInvite urlBase resolution", () => {
   });
 
   it("resolves ganttapp prod URL for unknown origin", async () => {
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap({appId: "ganttapp"}));
     fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: "ganttapp"}));
 
     (mockedRender as jest.Mock).mockClear();
@@ -434,9 +459,6 @@ describe("resendInvite urlBase resolution", () => {
 
   it("Forecaster: uses an allowlisted Forecaster origin " +
     "(forecaster.spertsuite.com)", async () => {
-    invitationsDocGet.mockResolvedValueOnce(
-      inviteSnap({appId: "spertforecaster"}),
-    );
     fakeTx.get.mockResolvedValueOnce(
       inviteSnap({appId: "spertforecaster"}),
     );
@@ -451,9 +473,6 @@ describe("resendInvite urlBase resolution", () => {
   });
 
   it("resolves spertforecaster prod URL for unknown origin", async () => {
-    invitationsDocGet.mockResolvedValueOnce(
-      inviteSnap({appId: "spertforecaster"}),
-    );
     fakeTx.get.mockResolvedValueOnce(
       inviteSnap({appId: "spertforecaster"}),
     );
@@ -468,7 +487,6 @@ describe("resendInvite urlBase resolution", () => {
   });
 
   it("falls back to AHP prod when the origin is unknown", async () => {
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap());
     fakeTx.get.mockResolvedValueOnce(inviteSnap());
 
     (mockedRender as jest.Mock).mockClear();
@@ -482,7 +500,6 @@ describe("resendInvite urlBase resolution", () => {
   });
 
   it("falls back to AHP prod when the origin header is missing", async () => {
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap());
     fakeTx.get.mockResolvedValueOnce(inviteSnap());
 
     (mockedRender as jest.Mock).mockClear();
@@ -496,7 +513,6 @@ describe("resendInvite urlBase resolution", () => {
   });
 
   it("legacy invitation without appId field defaults to AHP prod", async () => {
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap({appId: undefined}));
     fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: undefined}));
 
     (mockedRender as jest.Mock).mockClear();
@@ -516,9 +532,6 @@ describe("resendInvite body quoting (v0.29 double-quote regression)", () => {
   // the project name; pre-quoting upstream produced ""…"" in v0.29.
   it("passes a comma-bearing modelName to the template WITHOUT RFC 5322 " +
     "quotes; subject has exactly one pair of literal quotes", async () => {
-    invitationsDocGet.mockResolvedValueOnce(
-      inviteSnap({modelName: "Virtual Art Museum - Thomas, Jenny"}),
-    );
     fakeTx.get.mockResolvedValueOnce(
       inviteSnap({modelName: "Virtual Art Museum - Thomas, Jenny"}),
     );
@@ -543,9 +556,6 @@ describe("resendInvite body quoting (v0.29 double-quote regression)", () => {
 describe("resendInvite name normalization", () => {
   it("denormalizes Microsoft 'Last, First Middle' inviterName",
     async () => {
-      invitationsDocGet.mockResolvedValueOnce(
-        inviteSnap({inviterName: "Davis, William W"}),
-      );
       fakeTx.get.mockResolvedValueOnce(
         inviteSnap({inviterName: "Davis, William W"}),
       );
@@ -576,7 +586,6 @@ describe("resendInvite Story Map heading (v2.12.0)", () => {
 
   it("a resent Story Map invitation gets the new heading", async () => {
     expect(storyMap).toBe("spertstorymap");
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap({appId: storyMap}));
     fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: storyMap}));
     (mockedRender as jest.Mock).mockClear();
     await handler(makeReq());
@@ -585,7 +594,6 @@ describe("resendInvite Story Map heading (v2.12.0)", () => {
   });
 
   it("another app's resent invitation gets no heading key", async () => {
-    invitationsDocGet.mockResolvedValueOnce(inviteSnap({appId: "spertcfd"}));
     fakeTx.get.mockResolvedValueOnce(inviteSnap({appId: "spertcfd"}));
     (mockedRender as jest.Mock).mockClear();
     await handler(makeReq());

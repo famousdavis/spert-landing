@@ -52,7 +52,10 @@ const SERVER_INSTRUCTIONS =
   "app are at https://spertsuite.com/help.";
 
 export const mcpSpertSuite = onRequest(
-  {region: "us-central1", cors: true},
+  // Requests on one instance share its memory, so the two figures were measured
+  // together. Taking `memory` out does not undo it: a deploy that states none
+  // keeps what is deployed.
+  {region: "us-central1", cors: true, memory: "2GiB", concurrency: 8},
   async (req, res) => {
     // MCP 1.19.2: a person who clicks the address (in a guide, an email, a
     // chat) gets a page saying what it is, not the 405 below. Only a GET that
@@ -92,7 +95,7 @@ export const mcpSpertSuite = onRequest(
     // maxToolInputElements refuses an over-large call before zod parses it
     // (see MAX_TOOL_INPUT_ELEMENTS in tools/shared.ts).
     const server = new McpServer(
-      {name: "spert-suite", version: "1.21.3"},
+      {name: "spert-suite", version: "1.21.4"},
       {
         maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
         instructions: SERVER_INSTRUCTIONS,

@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.22.6',
+    date: 'December 29, 2026',
+    sections: [
+      {
+        heading: 'Invitations',
+        items: [
+          'An invitation works only while the person who sent it owns the project.',
+          'An invitation is emailed at most five times, counting the first.',
+        ],
+      },
+      {
+        heading: 'Connect AI',
+        items: [
+          'Connect AI now limits the size of a project it gives to an assistant.',
+          'The Connect AI server now has more memory.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.22.5',
     date: 'December 29, 2026',
     sections: [

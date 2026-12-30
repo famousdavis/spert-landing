@@ -6,6 +6,7 @@ import {
   FieldValue,
   getFirestore,
 } from "firebase-admin/firestore";
+import type {DocumentSnapshot} from "firebase-admin/firestore";
 import {HttpsError, onCall} from "firebase-functions/v2/https";
 import {defineSecret} from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
@@ -25,6 +26,7 @@ import {redactToken} from "./logging";
 
 const resendApiKey = defineSecret("RESEND_API_KEY");
 
+// Counts every email for an invitation, the first one included.
 const MAX_RESEND_COUNT = 5;
 
 interface ResendRequest {
@@ -35,6 +37,51 @@ interface ResendResponse {
   resent: true;
   emailSendCount: number;
 }
+
+/**
+ * Refuse an invitation that may not be sent again.
+ *
+ * @param {DocumentSnapshot} snap The invitation.
+ * @param {string} callerUid Who asks.
+ * @return {number} How many emails were sent for it so far.
+ */
+function checkResendable(snap: DocumentSnapshot, callerUid: string): number {
+  if (!snap.exists) {
+    throw new HttpsError("not-found", "Invitation not found.");
+  }
+  if (snap.get("inviterUid") !== callerUid) {
+    throw new HttpsError(
+      "permission-denied",
+      "Only the model owner can resend this invitation.",
+    );
+  }
+  if (snap.get("status") !== "pending") {
+    throw new HttpsError(
+      "failed-precondition",
+      "This invitation can no longer be resent.",
+    );
+  }
+  const count = (snap.get("emailSendCount") as number | undefined) ?? 0;
+  if (count >= MAX_RESEND_COUNT) {
+    throw new HttpsError(
+      "resource-exhausted",
+      "This invitation has reached its resend limit (5). " +
+        "Revoke and re-invite to start over.",
+    );
+  }
+  return count;
+}
+
+const notSent = () => new HttpsError(
+  "internal",
+  "Could not resend the invitation right now. Please try again.",
+);
+
+const logFailure = (what: string, tokenId: string, err: unknown): void =>
+  logger.error(what, {
+    tokenId: redactToken(tokenId),
+    reason: err instanceof Error ? err.message : String(err),
+  });
 
 export const resendInvite = onCall(
   {
@@ -64,76 +111,64 @@ export const resendInvite = onCall(
     const db = getFirestore();
     const ref = db.collection("spertsuite_invitations").doc(tokenId);
 
-    // Read OUTSIDE a transaction — we need the full doc to call
-    // Resend before incrementing. Status / cap re-checked inside the
-    // post-send transaction for safety.
-    const snap = await ref.get();
-    if (!snap.exists) {
-      throw new HttpsError("not-found", "Invitation not found.");
+    // The email is counted before it is sent, in the transaction that checks
+    // the limit.
+    let reserved: {snap: DocumentSnapshot; count: number};
+    try {
+      reserved = await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(ref);
+        const count = checkResendable(fresh, callerUid) + 1;
+        tx.update(ref, {
+          emailSendCount: count,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return {snap: fresh, count};
+      });
+    } catch (err) {
+      if (err instanceof HttpsError) throw err;
+      logFailure("resendInvite: count not stored", tokenId, err);
+      throw notSent();
     }
-    const inviterUid = snap.get("inviterUid") as string | undefined;
-    if (inviterUid !== callerUid) {
-      throw new HttpsError(
-        "permission-denied",
-        "Only the model owner can resend this invitation.",
-      );
-    }
-    const status = snap.get("status") as string | undefined;
-    if (status !== "pending") {
-      throw new HttpsError(
-        "failed-precondition",
-        "This invitation can no longer be resent.",
-      );
-    }
-    const currentCount =
-      (snap.get("emailSendCount") as number | undefined) ?? 0;
-    if (currentCount >= MAX_RESEND_COUNT) {
-      throw new HttpsError(
-        "resource-exhausted",
-        "This invitation has reached its resend limit (5). " +
-          "Revoke and re-invite to start over.",
-      );
-    }
-
-    const inviteeEmail = snap.get("inviteeEmail") as string;
-    // Defensive: legacy invitation docs (created before the Phase 3.1
-    // fix) may still have the unnormalized "Last, First" form stored
-    // in inviterName. Re-normalize at every send so resends produce
-    // clean From headers regardless of doc age.
-    const rawInviterName =
-      (snap.get("inviterName") as string | undefined) ?? "";
-    const inviterEmail =
-      (snap.get("inviterEmail") as string | undefined) ?? "";
-    const modelName =
-      (snap.get("modelName") as string | undefined) ?? "Untitled";
-    // Defensive: legacy invitations created before the multi-app
-    // generalization may have no appId field — assume spertahp.
-    const inviteAppId =
-      (snap.get("appId") as string | undefined) ?? "spertahp";
-    const appName = getAppName(inviteAppId);
-
-    // Origin allowlist — same pattern as sendInvitationEmail. Spoofed
-    // or unknown origins fall back to the per-app prod domain so
-    // resend emails never ship a localhost or attacker-controlled URL.
-    const requestOrigin =
-      (request.rawRequest.headers.origin as string | undefined) ?? "";
-    const urlBase = resolveUrlBase(requestOrigin, inviteAppId);
-
-    const ownerName = denormalizeLastFirst(rawInviterName);
-    // displayOwnerName / displayModelName: visible-text safe (CRLF stripped
-    // only). safeOwnerName: RFC 5322-quoted form for the From header. We keep
-    // both pairs because mixing them caused the v0.29 double-quoted project
-    // name regression — see invitationMailer.tsx sendInvitationToNewUser.
-    const displayOwnerName = (() => {
-      const stripped = stripCrlf(ownerName);
-      return stripped.length > 0 ? stripped : `${appName} user`;
-    })();
-    const safeOwnerName = sanitizeDisplayName(displayOwnerName);
-    const displayModelName = stripCrlf(modelName);
-
-    const resend = new Resend(resendApiKey.value());
+    const {snap, count} = reserved;
 
     try {
+      const inviteeEmail = snap.get("inviteeEmail") as string;
+      // Defensive: legacy invitation docs (created before the Phase 3.1
+      // fix) may still have the unnormalized "Last, First" form stored
+      // in inviterName. Re-normalize at every send so resends produce
+      // clean From headers regardless of doc age.
+      const rawInviterName =
+        (snap.get("inviterName") as string | undefined) ?? "";
+      const inviterEmail =
+        (snap.get("inviterEmail") as string | undefined) ?? "";
+      const modelName =
+        (snap.get("modelName") as string | undefined) ?? "Untitled";
+      // Defensive: legacy invitations created before the multi-app
+      // generalization may have no appId field — assume spertahp.
+      const inviteAppId =
+        (snap.get("appId") as string | undefined) ?? "spertahp";
+      const appName = getAppName(inviteAppId);
+
+      // Origin allowlist — same pattern as sendInvitationEmail. Spoofed
+      // or unknown origins fall back to the per-app prod domain so
+      // resend emails never ship a localhost or attacker-controlled URL.
+      const requestOrigin =
+        (request.rawRequest.headers.origin as string | undefined) ?? "";
+      const urlBase = resolveUrlBase(requestOrigin, inviteAppId);
+
+      const ownerName = denormalizeLastFirst(rawInviterName);
+      // displayOwnerName / displayModelName: visible-text safe (CRLF stripped
+      // only). safeOwnerName: RFC 5322-quoted form for the From header. We keep
+      // both pairs because mixing them caused the v0.29 double-quoted project
+      // name regression — see invitationMailer.tsx sendInvitationToNewUser.
+      const displayOwnerName = (() => {
+        const stripped = stripCrlf(ownerName);
+        return stripped.length > 0 ? stripped : `${appName} user`;
+      })();
+      const safeOwnerName = sanitizeDisplayName(displayOwnerName);
+      const displayModelName = stripCrlf(modelName);
+
+      const resend = new Resend(resendApiKey.value());
       await sendInvitationToNewUser(
         resend,
         inviteeEmail,
@@ -147,59 +182,30 @@ export const resendInvite = onCall(
         inviteAppId,
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      logger.error("resendInvite Resend failed", {
-        tokenId: redactToken(tokenId),
-        reason: msg,
-      });
-      throw new HttpsError(
-        "internal",
-        "Could not resend the invitation right now. Please try again.",
-      );
-    }
-
-    // Resend succeeded — atomically bump the counter. Re-check status
-    // inside the transaction (defensive against a revoke landing
-    // between our pre-check and the Resend call). If status flipped,
-    // the email already shipped — succeed anyway, log a warning, and
-    // do not increment.
-    let newCount = currentCount + 1;
-    try {
-      await db.runTransaction(async (tx) => {
-        const fresh = await tx.get(ref);
-        if (!fresh.exists) {
-          logger.warn("resendInvite: invite vanished post-send", {
-            tokenId: redactToken(tokenId),
-          });
-          return;
-        }
-        if (fresh.get("status") !== "pending") {
-          logger.warn(
-            "resendInvite: invite no longer pending post-send",
-            {tokenId: redactToken(tokenId), status: fresh.get("status")},
-          );
-          return;
-        }
-        const freshCount =
-          (fresh.get("emailSendCount") as number | undefined) ?? 0;
-        newCount = freshCount + 1;
-        tx.update(ref, {
-          emailSendCount: FieldValue.increment(1),
-          lastEmailSentAt: FieldValue.serverTimestamp(),
+      logFailure("resendInvite Resend failed", tokenId, err);
+      // Nothing was sent, so it does not count.
+      try {
+        await ref.update({
+          emailSendCount: FieldValue.increment(-1),
           updatedAt: FieldValue.serverTimestamp(),
         });
-      });
-    } catch (err) {
-      // Email already sent — surface success to caller. Counter drift
-      // is recoverable; a stuck owner can revoke + re-invite to reset.
-      const msg = err instanceof Error ? err.message : String(err);
-      logger.error("resendInvite: post-send tx failed", {
-        tokenId: redactToken(tokenId),
-        reason: msg,
-      });
+      } catch (undoErr) {
+        logFailure("resendInvite: count not given back", tokenId, undoErr);
+      }
+      throw notSent();
     }
 
-    logger.info("resendInvite done", {emailSendCount: newCount});
-    return {resent: true, emailSendCount: newCount};
+    try {
+      await ref.update({
+        lastEmailSentAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    } catch (err) {
+      // The email is sent and counted; only its time is missing.
+      logFailure("resendInvite: send time not stored", tokenId, err);
+    }
+
+    logger.info("resendInvite done", {emailSendCount: count});
+    return {resent: true, emailSendCount: count};
   },
 );
