@@ -211,7 +211,7 @@ export default function SecurityPage() {
         </p>
 
         <h4 id="advisory-accounts-shared-projects" className={`mt-6 ${ADVISORY_HEADING_CLASS}`}>
-          Accounts and shared projects, fixed between October 24 and December 29, 2026
+          Accounts and shared projects, fixed between October 24 and December 30, 2026
         </h4>
         <p className={TEXT_CLASS}>
           These problems concerned people who sign in to a SPERT&reg; app. All of them are fixed.
@@ -248,11 +248,19 @@ export default function SecurityPage() {
             Until December 29, in rare cases, someone invited to a project that was later deleted
             could be added to another person&rsquo;s copy of that project.
           </li>
+          <li>
+            <strong className={LEAD_CLASS}>Shared browsers.</strong>{' '}
+            Until December 30, when two people used SPERT&reg; Story Map in the same browser, an
+            import the first person left open stayed open for the next person, who could add its
+            products to their own account. In rare cases, other products of the first person could
+            also be copied into the next person&rsquo;s account.
+          </li>
         </ul>
         <p className={`mt-3 ${TEXT_CLASS}`}>
           We have had no report that anyone did any of this, but we can&rsquo;t rule it out. If you
-          own shared projects, check who is on each member list. You don&rsquo;t need to do anything
-          else.
+          own shared projects, check who is on each member list. If you share a browser with
+          someone, look for products in SPERT&reg; Story Map that aren&rsquo;t yours. You don&rsquo;t
+          need to do anything else.
         </p>
 
         {/* Terms of Service §4 bans security testing except as "the rules published at
