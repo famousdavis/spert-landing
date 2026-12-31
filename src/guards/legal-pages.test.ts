@@ -68,7 +68,7 @@ describe('the Security page states its reviews and advisories word for word', ()
   const GANTT = 'GanttApp™: deleted projects, fixed December 28, 2026';
   const EXPORT = 'MyScrumBudget™: exporting one project, fixed December 26, 2026';
   const CONNECT_AI = 'Connect AI, fixed between October 24 and December 29, 2026';
-  const ACCOUNTS = 'Accounts and shared projects, fixed between October 24 and December 29, 2026';
+  const ACCOUNTS = 'Accounts and shared projects, fixed between October 24 and December 30, 2026';
   const SCOPE = 'Scope and rules for testing';
 
   it('promises an advisory for a fixed security issue', () => {
@@ -139,7 +139,8 @@ describe('the Security page states its reviews and advisories word for word', ()
         'Removed members. Until December 5, a person removed from a shared project could, in rare cases, be put back by a later save.',
         'Projects that stopped an app. Until October 29, a shared project could hold content that kept an app from opening for its other members. In SPERT® Forecaster, it could also add sprints to another project.',
         'Invitations. Until December 29, in rare cases, someone invited to a project that was later deleted could be added to another person’s copy of that project.',
-        'We have had no report that anyone did any of this, but we can’t rule it out. If you own shared projects, check who is on each member list. You don’t need to do anything else.',
+        'Shared browsers. Until December 30, when two people used SPERT® Story Map in the same browser, an import the first person left open stayed open for the next person, who could add its products to their own account. In rare cases, other products of the first person could also be copied into the next person’s account.',
+        'We have had no report that anyone did any of this, but we can’t rule it out. If you own shared projects, check who is on each member list. If you share a browser with someone, look for products in SPERT® Story Map that aren’t yours. You don’t need to do anything else.',
       ].join(' '),
     );
   });
@@ -151,7 +152,7 @@ describe('the Security page states its reviews and advisories word for word', ()
   it('writes the space after bold words as {\' \'}', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'app', 'security', 'page.tsx'), 'utf-8');
     const after = [...source.matchAll(/<\/strong>(.{0,5})/g)].map((m) => m[1]);
-    expect(after).toHaveLength(14);
+    expect(after).toHaveLength(15);
     expect(after.filter((s) => s !== "{' '}")).toEqual([]);
   });
 
