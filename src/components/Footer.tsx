@@ -10,6 +10,11 @@ interface FooterProps {
   linkVersion?: boolean;
 }
 
+/** A ® or ™ drawn small and raised, the house rule for every mark symbol. */
+function Mark({ children }: { children: string }) {
+  return <span className="text-[0.6em] align-top">{children}</span>;
+}
+
 export function Footer({ linkVersion = true }: FooterProps) {
   const versionText = `Version ${APP_VERSION}`;
 
@@ -82,6 +87,13 @@ export function Footer({ linkVersion = true }: FooterProps) {
         >
           famousdavis, LLC
         </a>
+      </div>
+      {/* The ownership sentence. The same words are on every app's About page;
+          src/guards/ownership-sentence.test.ts holds them. */}
+      <div className="mt-2 text-xs">
+        SPERT<Mark>®</Mark>, Statistical PERT<Mark>®</Mark> and Estimation Made Easy<Mark>®</Mark> are registered
+        trademarks of famousdavis, LLC. GanttApp<Mark>™</Mark> and MyScrumBudget<Mark>™</Mark> are trademarks of
+        famousdavis, LLC.
       </div>
     </footer>
   );

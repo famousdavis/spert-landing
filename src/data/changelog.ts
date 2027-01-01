@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.22.9',
+    date: 'January 1, 2027',
+    sections: [
+      {
+        heading: 'Legal',
+        items: [
+          'The footer of every page now carries the trademark notice that each app shows on its About page: which names are registered trademarks, and that famousdavis, LLC owns them.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.22.8',
     date: 'December 31, 2026',
     sections: [
